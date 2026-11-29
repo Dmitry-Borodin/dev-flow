@@ -20,8 +20,8 @@ The project declares:
   for a separate repo, who commits it. You keep progress there current.
 - Where operator questions live.
 - Checks mapped to the kinds under [Checks](#checks), with what each proves and how to run it.
-- PR format details: statistics, labels, how to attach media and check links, and the code areas
-  for the final report.
+- PR format details: labels, how to attach media and check links, and the code areas: an area
+  rules file for [statistics](#statistics), or none for the built-in split.
 - Whether the developer commits and pushes its candidate; by default the coordinator does.
 - Agents available per role, when it limits them, and model overrides; see [Roles](#roles).
 
@@ -190,6 +190,14 @@ override them.
 - Until the merge, merge consent covers its head and small fixes pushed after it; rework or a
   rebase with conflicts needs a new one.
 
+### Statistics
+
+The PR body ends with the block that [scripts/pr-stats.py](scripts/pr-stats.py) prints for the
+pushed head: `--base` ref, `--areas` the project's rules file if it has one (built-in: tests,
+documentation, code), `--review-cycles` rounds, `--purpose AREA=TEXT` for each changed area and
+`--check NAME=URL` for results not shown on the PR. Write it to its own file and use it only if
+the script exits 0; it refuses a dirty tree, an unclassified path and a missing purpose.
+
 ## Completion
 
 **Done:** every PR opened is merged and step 6, where it applies, is finished. Until then report
@@ -201,7 +209,7 @@ Final answer:
 - the work-done overview from [Operator consent](#operator-consent); the PR link, if any;
 - per task: closed and deleted, or what remains (task file or PR link, steps, reason);
 - tasks and instructions sync: what is synced, what awaits consent, what is left to others;
-- code written: lines added and removed per area the project defines, and the purpose of each.
+- code written: the [statistics](#statistics) table.
 
 ## Common rationalizations
 
