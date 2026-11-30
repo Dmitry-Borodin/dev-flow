@@ -1,6 +1,7 @@
 ---
 name: dev-flow
 description: Use for any software development task (feature, fix, refactor, tests, docs, review, pull request) in a project that adopts the dev-flow process.
+license: MIT
 ---
 
 # Dev flow
