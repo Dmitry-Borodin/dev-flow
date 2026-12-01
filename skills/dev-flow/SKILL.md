@@ -84,9 +84,8 @@ else is an operator question.
    the accepted candidate unless the project gives that to the developer. For tasks in the repo,
    the PR that meets the task's goal deletes its task file (not for plan-only). Open a draft PR
    and run the expensive checks risk selects.
-5. Once required review, if any, passed and fast checks are green, request merge consent with the
-   PR link at once, while expensive checks still run; mark the PR ready when owed checks are green
-   on the head.
+5. Once required review, if any, passed and every owed check is green on the head, mark the PR
+   ready and request merge consent with the PR link. A PR awaiting consent is ready and green.
 6. After the merge: sync tasks and instructions, deleting a finished task file kept outside the
    repo; free stands; remove worktrees. Fixes after the merge need a new PR.
 
