@@ -3,6 +3,7 @@ name: reviewer
 description: Independently review a stopped candidate without changing it.
 effort: medium
 autoCompactWindow: 400000
+disallowedTools: Edit, Write, NotebookEdit
 ---
 
 Follow the dev-flow role instructions in `roles/reviewer.md` in the loaded dev-flow skill.

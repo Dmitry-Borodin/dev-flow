@@ -6,6 +6,7 @@ SKILL_DIR = Path(__file__).resolve().parent.parent / "skills" / "dev-flow"
 SKILL = SKILL_DIR / "SKILL.md"
 ROLES = sorted((SKILL_DIR / "roles").glob("*.md"))
 MODELS = SKILL_DIR / "models.md"
+AGENTS = SKILL_DIR.parent.parent / "agents"
 MAX_SKILL_LINES = 500
 MAX_ROLE_LINES = 200
 MAX_MODELS_LINES = 60
@@ -37,18 +38,33 @@ class SkillStructureTest(unittest.TestCase):
         self.files = [SKILL, *ROLES, MODELS]
         self.text = {path: path.read_text(encoding="utf-8") for path in self.files}
 
-    def test_frontmatter(self):
-        lines = self.text[SKILL].splitlines()
+    def frontmatter(self, text):
+        lines = text.splitlines()
         self.assertEqual(lines[0].strip(), "---")
+        end = next(i for i, line in enumerate(lines[1:], 1) if line.strip() == "---")
         fields = {}
-        for line in lines[1:]:
-            if line.strip() == "---":
-                break
+        for line in lines[1:end]:
             key, sep, value = line.partition(":")
             if sep:
                 fields[key.strip()] = value.strip().strip("\"'")
+        return fields
+
+    def test_frontmatter(self):
+        fields = self.frontmatter(self.text[SKILL])
         self.assertEqual(fields.get("name"), "dev-flow")
         self.assertTrue(fields.get("description"))
+
+    def test_agent_frontmatter(self):
+        smart = next(line for line in self.text[MODELS].splitlines() if line.startswith("| Smart |"))
+        *_, effort, compact_at = (column.strip() for column in smart.strip("|").split("|"))
+        definitions = sorted(AGENTS.glob("*.md"))
+        self.assertTrue(definitions)
+        for path in definitions:
+            with self.subTest(path=path.name):
+                fields = self.frontmatter(path.read_text(encoding="utf-8"))
+                self.assertEqual(fields.get("name"), path.stem)
+                self.assertEqual(fields.get("effort"), effort)
+                self.assertEqual(fields.get("autoCompactWindow"), compact_at)
 
     def test_line_budgets(self):
         self.assertLessEqual(len(self.text[SKILL].splitlines()), MAX_SKILL_LINES)
