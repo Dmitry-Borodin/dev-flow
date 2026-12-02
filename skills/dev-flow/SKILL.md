@@ -73,6 +73,8 @@ The coordinator runs these steps in order. A read-only answer needs no task file
 is named after the task slug without its prefixes (`plan-`, `!`, `b`, `pN`), so a rename does not
 lose it. Before starting a task, resume your own open PR or branch for it; one owned by someone
 else is an operator question.
+One task, one PR: stages are commits on that branch, and the PR opens when the whole task is
+done. Splitting a task across PRs needs operator consent; plans list stages, not PRs.
 
 1. Write the task file: take goal, scope and acceptance from the task, write the plan and get
    [operator consent](#operator-consent) on it. Plan-only: the task file is the whole change;
@@ -82,7 +84,7 @@ else is an operator question.
 3. Implement: assign a developer, or work directly where [Roles](#roles) allows it.
 4. Run local checks, freeze, required review if any, repair. The coordinator commits and pushes
    the accepted candidate unless the project gives that to the developer. For tasks in the repo,
-   the PR that meets the task's goal deletes its task file (not for plan-only). Open a draft PR
+   the task's PR deletes its task file (not for plan-only). Open a draft PR
    and run the expensive checks risk selects.
 5. Once required review, if any, passed and every owed check is green on the head, mark the PR
    ready and request merge consent with the PR link. A PR awaiting consent is ready and green.
