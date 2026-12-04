@@ -16,8 +16,6 @@ the project parameters wins over this file.
 
 ## Publish
 
-Whoever pushes the candidate publishes its images righ## Publish
-
 Whoever pushes the candidate publishes its images. Show before and after side by side in a table.
 
 - **Attachment upload**, where the host's tools can upload with your credentials: write the body
