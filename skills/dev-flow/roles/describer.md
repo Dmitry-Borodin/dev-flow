@@ -30,6 +30,7 @@ Write one pull request title and body from the diff and a public brief only.
   on it, attribution or trailers.
 - Invent check results or links.
 - Edit files or run PR commands.
+- Capture, search for or publish images; use only those in the brief.
 
 ## Stop when
 
