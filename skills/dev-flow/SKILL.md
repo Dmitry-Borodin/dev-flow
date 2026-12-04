@@ -184,6 +184,7 @@ override them.
 - A describer writes the title and body: the change shown as in
   [Operator consent](#operator-consent), with links to results of checks not shown on the PR,
   in the project's format. After the expensive checks, the coordinator adds their result links.
+- If the result has graphical output or a UI, read [pr-media.md](pr-media.md).
 - Touch only your own PRs; fix findings and red checks with new commits. Rewrite reviewed history
   only by a rebase for a conflict or a needed base change; force-push only your branch, with lease.
 - Merge (auto-merge where available) only a ready PR (Work step 5), only while owed checks are

@@ -6,6 +6,7 @@ SKILL_DIR = Path(__file__).resolve().parent.parent / "skills" / "dev-flow"
 SKILL = SKILL_DIR / "SKILL.md"
 ROLES = sorted((SKILL_DIR / "roles").glob("*.md"))
 MODELS = SKILL_DIR / "models.md"
+MEDIA = SKILL_DIR / "pr-media.md"
 AGENTS = SKILL_DIR.parent.parent / "agents"
 MAX_SKILL_LINES = 500
 MAX_ROLE_LINES = 200
@@ -35,7 +36,7 @@ def slug(heading):
 
 class SkillStructureTest(unittest.TestCase):
     def setUp(self):
-        self.files = [SKILL, *ROLES, MODELS]
+        self.files = [SKILL, *ROLES, MODELS, MEDIA]
         self.text = {path: path.read_text(encoding="utf-8") for path in self.files}
 
     def frontmatter(self, text):
@@ -91,6 +92,10 @@ class SkillStructureTest(unittest.TestCase):
     def test_models_linked(self):
         self.assertTrue(MODELS.is_file())
         self.assertIn("](models.md)", self.text[SKILL])
+
+    def test_media_linked(self):
+        self.assertTrue(MEDIA.is_file())
+        self.assertIn("](pr-media.md)", self.text[SKILL])
 
     def test_skill_anchors_exist(self):
         anchors = {slug(h) for h in re.findall(r"^#+ (.+)$", self.text[SKILL], re.MULTILINE)}
