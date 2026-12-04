@@ -81,8 +81,8 @@ done. Splitting a task across PRs needs operator consent; plans list stages, not
    skip steps 2 and 3, and steps 4 to 6 too when tasks live in a separate repo you do not commit.
 2. Substantial change: the coordinator, or a fresh design consult, runs a read-only
    [design pass](roles/design-consult.md#design-pass-mode) and records it in the task file.
-3. Implement: assign a developer, or work directly where [Roles](#roles) allows it. For a result
-   with graphical output or a UI, first settle its images: [pr-media.md](pr-media.md).
+3. Implement: assign a developer, or work directly where [Roles](#roles) allows it. Before the
+   first change to graphical output or a UI, read [pr-media.md](pr-media.md).
 4. Run local checks, freeze, required review if any, repair. The coordinator commits and pushes
    the accepted candidate unless the project gives that to the developer. For tasks in the repo,
    the task's PR deletes its task file (not for plan-only). Open a draft PR
@@ -185,7 +185,6 @@ override them.
 - A describer writes the title and body: the change shown as in
   [Operator consent](#operator-consent), with links to results of checks not shown on the PR,
   in the project's format. After the expensive checks, the coordinator adds their result links.
-- If the result has graphical output or a UI, read [pr-media.md](pr-media.md).
 - Touch only your own PRs; fix findings and red checks with new commits. Rewrite reviewed history
   only by a rebase for a conflict or a needed base change; force-push only your branch, with lease.
 - Merge (auto-merge where available) only a ready PR (Work step 5), only while owed checks are

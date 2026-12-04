@@ -1,18 +1,19 @@
 # Media in pull requests
 
-Who captures images of a graphical result or UI, and how a PR body shows them. A media rule in
-the project parameters wins over this file.
+Which images of a graphical result or UI a PR shows, who captures them and how the body links
+them. A media rule in the project parameters wins over this file.
 
 ## Capture
 
-- The assignment names the views and their source: the developer, or check artifacts.
-- Developer: before on the base, after on the frozen candidate, as its
-  [role file](roles/developer.md) says. A coordinator working directly does the same.
-- Check artifacts: before from a run on the base, after from the run on the PR head; whoever
-  reads that receipt saves them.
-- An after image shows the PR head. A later change to a shown view makes it stale: the resumed
-  developer, or the new run, replaces it.
-- Never start a worker only to capture, and never leave capturing to the describer.
+The PR compares the task's start with its final result, however many assignments and rounds lie
+between. The coordinator names the views and keeps the images outside the repo, their paths in
+the task file.
+
+- **Before:** once per task, on the base, before the first change. A view the task adds has none.
+- **After:** the same views on the final candidate; retake a view that a later change alters.
+- Whoever already works on that state captures: the developer, by its assignment, the
+  coordinator working directly, or a check run that saves the views as artifacts. Never start a
+  worker only to capture; the describer only places the images its brief gives.
 
 ## Publish
 
