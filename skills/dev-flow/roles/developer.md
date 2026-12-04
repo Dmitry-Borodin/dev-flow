@@ -15,6 +15,8 @@ pass when it exists, links, findings), acceptance, stop conditions, report targe
 - Read the project instructions and the docs relevant to the assignment.
 - If a requirement, the approach or an assumption is unclear, ask now: report `NEEDS_INPUT` with
   the specific question instead of guessing.
+- If the assignment asks for images, capture the named views on the base before the first edit,
+  to files outside the repo. A view the change adds has no before.
 
 ## How
 
@@ -29,13 +31,13 @@ pass when it exists, links, findings), acceptance, stop conditions, report targe
 5. Read your own diff: every requirement covered, nothing extra, no debug leftovers, no secrets
    or private data in public files.
 6. Stop writing and record the candidate identity: a hash or manifest of changed and untracked
-   files, or the commit SHA.
+   files, or the commit SHA. Then capture the named views on that candidate.
 
 ## Repairs
 
 When resumed with findings: fix each one, rerun the checks that cover the amended code, record
-the new candidate identity, and append a fix section to the report file mapping each finding to
-its change and receipt. Return the same short report.
+the new candidate identity, recapture each view a fix could change, and append a fix section to
+the report file mapping each finding to its change and receipt. Return the same short report.
 
 ## Never
 
@@ -64,6 +66,7 @@ Candidate: <hash or manifest of changed and untracked files | commit SHA>
 Changed: <file - purpose, one line each>
 Checks: <command> -> <exit status> on <candidate>; receipt <path or link>
 Not run: <check - reason, or none>
+Images: <path - view, before | after on <candidate>; one line each, or none>
 Concerns: <risks or doubts, or none>
 Remaining: <work left, or none>
 Report: <path>
