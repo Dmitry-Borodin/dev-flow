@@ -34,7 +34,7 @@ Whoever pushes the candidate publishes its images. Show before and after side by
      - private repository: the file's web URL with the host's raw parameter,
        `https://<host>/<owner>/<repo>/blob/<SHA>/<branch>/<name>.png?raw=true`; only readers
        with access see it.
-  4. Never delete the assets branch or rewrite its history: merged PRs keep linking to it.
+  4. Don't delete the assets branch: merged PRs keep linking to it.
 
 Put the image lines, local paths or links, in the describer's brief. When an image is replaced
 later, swap its line in the body directly, as with check result links.
