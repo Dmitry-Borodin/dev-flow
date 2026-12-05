@@ -1,26 +1,28 @@
 ---
 name: dev-flow
-description: Use for any software development task (feature, fix, refactor, tests, docs, review, pull request) in a project that adopts the dev-flow process.
+description: Use for any software development task (feature, fix, refactor, tests, docs, review, pull request).
 license: MIT
 ---
 
 # Dev flow
 
-One process from task to merge, run by a coordinator with fresh workers. The project defines what
-stands behind each term.
+One process from task to merge, run by a coordinator with fresh workers. The project may define
+what stands behind each term.
 
 Read in this order: the environment (tools, agents, machines, access), the project instructions,
 docs and project skill, then this skill. The more specific layer wins; explicit operator
-instructions win over all. Ask for a missing parameter or requirement as an operator question.
+instructions win over all. Ask for a missing requirement as an operator question.
 
 ## Project parameters
 
-The project declares:
+The project may declare these; an undeclared one takes its default.
 
 - Tasks and instructions: location (repo directory, separate or nested repo), public or private;
-  for a separate repo, who commits it. You keep progress there current.
-- Where operator questions live.
-- Checks mapped to the kinds under [Checks](#checks), with what each proves and how to run it.
+  for a separate repo, who commits it. Default: tasks in `docs/tasks/` in the repo. You keep
+  progress there current.
+- Where operator questions live; by default the task file.
+- Checks mapped to the kinds under [Checks](#checks), with what each proves and how to run it;
+  by default the repo's own checks and CI.
 - PR format details: labels, how to attach media and check links, and the code areas: an area
   rules file for [statistics](#statistics), or none for the built-in split.
 - Whether the developer commits and pushes its candidate; by default the coordinator does.
@@ -49,8 +51,8 @@ The project declares:
   verification gate that needs external access.
 - Plan only agent steps; operator decisions are questions, not steps.
 - Repository docs are the source of truth, not agent memory; durable decisions go to project docs.
-- Operator questions: ask once, record the question in the questions file, work on something else
-  until it is answered, then delete the question.
+- Operator questions: ask once, record the question, work on something else until it is
+  answered, then delete it.
 
 ## Operator consent
 
@@ -106,7 +108,7 @@ use the PR body with public facts only; the coordinator may append a remaining-w
 | Extended CI | on demand | broad or long runs |
 | Stand | VM, emulator, web stage or preview | explore and reproduce by hand, root where allowed |
 
-- Choose by risk from the project's check table. Start with the smallest check that proves the
+- Choose by risk from the project's checks. Start with the smallest check that proves the
   changed behavior; go bigger only when it cannot. A failed prerequisite stops dependent checks.
 - Reproduce a defect first; use a stand when local checks cannot. Mocks do not prove external
   protocol or host compatibility.
