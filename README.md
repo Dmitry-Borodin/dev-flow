@@ -1,7 +1,7 @@
 # dev-flow
 
 A short, generic developer process skill: task, plan, delegation, review, pull request, merge,
-and syncing tasks and instructions. Each project declares what stands behind its terms.
+and syncing tasks and instructions. A project may declare what stands behind its terms.
 `skills/dev-flow/roles/` holds the briefs for each role: coordinator, developer, reviewer,
 observer, describer and design consult. `skills/dev-flow/models.md` names the model for each
 role; overrides go in the project instructions or a local file in the skill's install scope.
@@ -27,10 +27,9 @@ ln -s "$PWD"/agents/*.md ~/.claude/agents/
 
 OpenCode may already read these directories; add a link to its own skills directory only if not.
 
-## Adopt in a project
+## Configure a project
 
-Add a line to the project instructions, such as "Use the dev-flow skill for development;
-parameters: …", and declare the parameters listed at the top of
-[SKILL.md](skills/dev-flow/SKILL.md).
+Once installed, the skill applies to every development task. To override a default, declare its
+parameter in the project instructions; the top of [SKILL.md](skills/dev-flow/SKILL.md) lists them.
 
 `python3 -m unittest discover -s tests` checks the skill's structure.
