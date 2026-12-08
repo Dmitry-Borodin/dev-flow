@@ -152,6 +152,9 @@ override them.
 - Choose the model from the roles table. Resume the same developer for repairs while its context
   is relevant; every review, description and design consult is a fresh session.
 - One writer per candidate. Run workers in parallel only on work without shared files or state.
+- A limit on parallel workers counts only running workers. A task awaiting merge consent or another
+  PR holds no slot; a worker stopped on an operator question frees its slot after two coordinator
+  cycles without an answer. Start the next queued task there; resume the waiting one on the answer.
 - Large outputs (diffs, logs, reports) go to files outside the repo; pass paths, not retold text.
 
 ### Accept
