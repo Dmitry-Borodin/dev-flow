@@ -39,6 +39,7 @@ def url_base(remote, private, override):
         return override.rstrip("/")
 
     remote_url = git_text("remote", "get-url", "--", remote)
+    remote_url = re.sub(r"^[\w+.-]+::(?=[\w+.-]+://)", "", remote_url)
     if "://" not in remote_url:
         match = re.fullmatch(r"(?:[^@/]+@)?([^:/]+):(.+)", remote_url)
         if not match:

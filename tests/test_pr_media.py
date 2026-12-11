@@ -48,7 +48,7 @@ class PRMediaTest(unittest.TestCase):
         ))
 
     def test_private_table_packs_adjacent_singles(self):
-        self.git("remote", "add", "origin", "https://forge.invalid/team/project.git")
+        self.git("remote", "add", "origin", "helper::https://forge.invalid/team/project.git")
         result = self.media("--private", "--sha", "HEAD", "--columns", "Light", "Dark",
                             "--pack-singles", "--width", "240", "--row", "Dialog", "", "after.png",
                             "--row", "Menu", "before #.png", "", "--row", "View", "", "after.png")
