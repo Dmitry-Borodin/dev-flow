@@ -52,7 +52,8 @@ The project may declare these; an undeclared one takes its default.
 - Plan only agent steps; operator decisions are questions, not steps.
 - Repository docs are the source of truth, not agent memory; durable decisions go to project docs.
 - Operator questions: ask once, record the question, work on something else until it is
-  answered, then delete it.
+  answered, then delete it. Number them Q1, Q2, … across the session, never reusing a number; a
+  question asked again or listed as open keeps its number.
 
 ## Operator consent
 
