@@ -27,9 +27,12 @@ Whoever pushes the candidate publishes its images. Show before and after side by
   `--publish` after pushing the task branch. It commits under `<branch>/` on the separate
   `pr-assets` branch, pushes it and links the resulting commit. Keep that branch for merged PRs.
   Choose `--public` for raw-file links or `--private` for access-controlled blob links.
-  Use `--url-base` if the host needs a different URL prefix before the commit SHA.
+  Use `--remote-url` to choose a publishing destination when fetch and push URLs differ,
+  and `--url-base` if the host needs a different URL prefix before the commit SHA.
 
 Pass `--row LABEL LEFT RIGHT` for each view, using an empty string for a missing image.
-Use `--columns Light Dark` for a different comparison or `--pack-singles` to pair adjacent
-single-image rows. Give the table to the describer, or update an existing body with
-`--body FILE --section "## Screenshots"`. Run the script with `--help` for options.
+Committed paths are relative to the repository root. Set `--columns Light Dark` to rename
+the columns or `--pack-singles` to pair single images in a separate table.
+Give the output to the describer or use `--body FILE --init` to insert a marked block.
+Add `--section "## Screenshots"` to insert after that heading instead of at the end.
+Update the block with `--body FILE` and keep its markers. Use one writer at a time.

@@ -7,6 +7,8 @@ import tempfile
 import unittest
 
 SCRIPT = Path(__file__).resolve().parents[1] / "skills" / "dev-flow" / "scripts" / "pr-media.py"
+START = b"<!-- pr-media:start -->"
+END = b"<!-- pr-media:end -->"
 
 
 class PRMediaTest(unittest.TestCase):
@@ -30,8 +32,8 @@ class PRMediaTest(unittest.TestCase):
         return subprocess.run(["git", *args], cwd=self.repo, env=self.env, check=True,
                               capture_output=True).stdout
 
-    def media(self, *args, check=True):
-        return subprocess.run([sys.executable, SCRIPT, *args], cwd=self.repo, env=self.env,
+    def media(self, *args, check=True, cwd=None):
+        return subprocess.run([sys.executable, SCRIPT, *args], cwd=cwd or self.repo, env=self.env,
                               check=check, capture_output=True)
 
     def test_public_table(self):
@@ -47,34 +49,80 @@ class PRMediaTest(unittest.TestCase):
             f'<img src="{base}/after.png" alt="Home &#124; Menu" width="360"> |\n'
         ))
 
-    def test_private_table_packs_adjacent_singles(self):
+    def test_private_table_labels_packed_singles_separately(self):
         self.git("remote", "add", "origin", "helper::https://forge.invalid/team/project.git")
         result = self.media("--private", "--sha", "HEAD", "--columns", "Light", "Dark",
                             "--pack-singles", "--width", "240", "--row", "Dialog", "", "after.png",
-                            "--row", "Menu", "before #.png", "", "--row", "View", "", "after.png")
+                            "--row", "View", "before #.png", "after.png",
+                            "--row", "Menu", "", "before #.png")
         base = f"https://forge.invalid/team/project/blob/{self.sha}"
         self.assertEqual(result.stdout.decode(), (
             "| View | Light | Dark |\n"
             "| --- | --- | --- |\n"
-            f'| | Dialog<br><img src="{base}/after.png?raw=true" alt="Dialog" width="240"> | '
-            f'Menu<br><img src="{base}/before%20%23.png?raw=true" alt="Menu" width="240"> |\n'
-            f'| View |  | <img src="{base}/after.png?raw=true" alt="View" width="240"> |\n'
+            f'| View | <img src="{base}/before%20%23.png?raw=true" alt="View" width="240"> | '
+            f'<img src="{base}/after.png?raw=true" alt="View" width="240"> |\n\n'
+            "| Image 1 | Image 2 |\n"
+            "| --- | --- |\n"
+            f'| Dialog (Dark)<br><img src="{base}/after.png?raw=true" alt="Dialog" width="240"> | '
+            f'Menu (Dark)<br><img src="{base}/before%20%23.png?raw=true" alt="Menu" width="240"> |\n'
         ))
 
-    def test_body_round_trip_replaces_only_the_named_section(self):
+    def test_body_round_trip_preserves_setext_and_comments(self):
         body = self.root / "body.md"
-        prefix = (b"# Summary\r\n\r\n```md\r\n## Screenshots\r\n```\r\n"
-                  b"  Leading and trailing space  \n\r\n## Screenshots\r\n")
-        suffix = b"## Checks\n\n- Passed  \r\n## Notes\r\nCaf\xc3\xa9"
-        body.write_bytes(prefix + b"\r\nOld table\r\n### Detail\r\nText\r\n\r\n" + suffix)
+        prefix = (b"# Summary\r\n\r\n<!--\r\n## Screenshots\r\n-->\r\n"
+                  b"```md\r\n## Screenshots\r\n```\r\n## Screenshots\r\n")
+        suffix = b"\r\nChecks\n------\n\n- Passed  \r\n<!-- Notes -->\r\nCaf\xc3\xa9"
+        body.write_bytes(prefix + suffix)
         args = ("--public", "--sha", self.sha, "--url-base", "https://raw.invalid/team/project",
-                "--row", "Home", "", "after.png", "--body", str(body), "--section", "## Screenshots")
-        result = self.media(*args)
-        expected = prefix + b"\r\n" + result.stdout.replace(b"\n", b"\r\n") + b"\r\n" + suffix
+                "--body", str(body))
+        before = prefix + b"\r\n" + START + b"\r\n"
+        after = END + b"\r\n\r\n" + suffix
+        first = self.media(*args, "--row", "Home", "", "after.png",
+                           "--init", "--section", "## Screenshots")
+        self.assertEqual(body.read_bytes(),
+                         before + b"\r\n" + first.stdout.replace(b"\n", b"\r\n") + b"\r\n" + after)
+        updated = self.media(*args, "--row", "Updated", "before #.png", "")
+        self.assertEqual(body.read_bytes(),
+                         before + b"\r\n" + updated.stdout.replace(b"\n", b"\r\n") + b"\r\n" + after)
+
+    def test_body_requires_explicit_init_and_valid_markers(self):
+        body = self.root / "body.md"
+        args = ("--public", "--sha", self.sha, "--url-base", "https://raw.invalid/team/project",
+                "--row", "Home", "", "after.png", "--body", str(body))
+        original = b"# Summary\n\nNo trailing newline"
+        for invalid in (original, START, END, END + b"\n" + START,
+                        START + b"\n" + START + b"\n" + END, START + b"\n" + END + b"\n" + END):
+            with self.subTest(invalid=invalid):
+                body.write_bytes(invalid)
+                self.assertNotEqual(self.media(*args, check=False).returncode, 0)
+                self.assertEqual(body.read_bytes(), invalid)
+        commented = b"<!--\n## Screenshots\n-->\n"
+        body.write_bytes(commented)
+        self.assertNotEqual(self.media(*args, "--init", "--section", "## Screenshots",
+                                       check=False).returncode, 0)
+        self.assertEqual(body.read_bytes(), commented)
+
+        body.write_bytes(original)
+        first = self.media(*args, "--init")
+        expected = original + b"\n\n" + START + b"\n\n" + first.stdout + b"\n" + END + b"\n\n"
         self.assertEqual(body.read_bytes(), expected)
-        self.assertIn(f"https://raw.invalid/team/project/{self.sha}/after.png".encode(), expected)
+        self.assertNotEqual(self.media(*args, "--init", check=False).returncode, 0)
         self.media(*args)
         self.assertEqual(body.read_bytes(), expected)
+
+    def test_committed_paths_are_normalized_from_the_repository_root(self):
+        docs = self.repo / "docs"
+        docs.mkdir()
+        (docs / "image.png").write_bytes(b"nested")
+        self.git("add", "docs")
+        self.git("commit", "-qm", "Add nested image")
+        sha = self.git("rev-parse", "HEAD").strip().decode()
+        args = ("--public", "--sha", sha, "--url-base", "https://raw.invalid/team/project")
+        result = self.media(*args, "--row", "View", "./docs//image.png", "./after.png", cwd=docs)
+        self.assertIn(f"/{sha}/docs/image.png".encode(), result.stdout)
+        self.assertIn(f"/{sha}/after.png".encode(), result.stdout)
+        self.assertNotEqual(self.media(*args, "--row", "View", "", "./image.png", cwd=docs,
+                                       check=False).returncode, 0)
 
     def test_publish_uses_separate_history_and_preserves_task_checkout(self):
         remote = self.root / "remote.git"
@@ -101,6 +149,34 @@ class PRMediaTest(unittest.TestCase):
         self.media(*args, "--row", "Home", "", "after.png")
         self.assertEqual(self.git("ls-remote", "origin", "refs/heads/pr-assets").split()[0],
                          second_sha.encode())
+
+    def test_publish_refuses_split_remotes_and_uses_explicit_destination(self):
+        fetch, push = (self.root / name for name in ("fetch.git", "push.git"))
+        for remote in (fetch, push):
+            self.git("init", "--bare", "-q", str(remote))
+        self.git("remote", "add", "origin", str(fetch))
+        self.git("remote", "set-url", "--push", "origin", str(push))
+        ref = "refs/heads/pr-assets"
+        args = ("--publish", "--public", "--url-base", "https://raw.invalid/team/project")
+        before = ("--row", "View", "before #.png", "")
+        after = ("--row", "View", "", "after.png")
+        result = self.media(*args, *before, check=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(b"--remote-url", result.stderr)
+        self.assertEqual(self.git("ls-remote", str(fetch), ref), b"")
+        self.assertEqual(self.git("ls-remote", str(push), ref), b"")
+
+        self.media(*args, *after, "--remote-url", str(fetch))
+        fetch_head = self.git("ls-remote", str(fetch), ref)
+        self.media(*args, *before, "--remote-url", str(push))
+        parent = self.git("ls-remote", str(push), ref).split()[0]
+        self.git("config", f"url.{fetch}.pushInsteadOf", str(push))
+        result = self.media(*args, *after, "--remote-url", str(push))
+        head = self.git("ls-remote", str(push), ref).split()[0].decode()
+        self.assertIn(f"/{head}/task/media/after.png".encode(), result.stdout)
+        self.assertEqual(self.git("rev-parse", f"{head}^").strip(), parent)
+        self.assertEqual(self.git("show", f"{head}:task/media/before #.png"), b"before")
+        self.assertEqual(self.git("ls-remote", str(fetch), ref), fetch_head)
 
 
 if __name__ == "__main__":

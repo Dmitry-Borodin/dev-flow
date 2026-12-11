@@ -3,22 +3,25 @@
 import argparse
 import html
 import os
-from pathlib import Path, PurePosixPath
+from pathlib import Path
+import posixpath
 import re
 import shutil
 import subprocess
 import tempfile
 from urllib.parse import quote, urlsplit, urlunsplit
+from uuid import uuid4
 
 
 ASSETS_REF = "refs/heads/pr-assets"
-HEADING = re.compile(rb" {0,3}(#{1,6})(?:[ \t]+.*)?")
 FENCE = re.compile(rb" {0,3}(`{3,}|~{3,})(.*)")
+START = b"<!-- pr-media:start -->"
+END = b"<!-- pr-media:end -->"
 
 
-def git(*args, env=None, data=None, check=True):
+def git(*args, env=None, data=None, check=True, config=()):
     result = subprocess.run(
-        ["git", *args], env=env, input=data, capture_output=True, check=False,
+        ["git", *config, *args], env=env, input=data, capture_output=True, check=False,
     )
     if check and result.returncode:
         # Remote diagnostics may include credentials embedded in a URL.
@@ -26,11 +29,11 @@ def git(*args, env=None, data=None, check=True):
     return result
 
 
-def git_text(*args, env=None):
-    return git(*args, env=env).stdout.decode().rstrip("\n")
+def git_text(*args, **kwargs):
+    return git(*args, **kwargs).stdout.decode().rstrip("\n")
 
 
-def url_base(remote, private, override):
+def url_base(remote_url, private, override):
     if override:
         base = urlsplit(override)
         if (base.scheme not in ("http", "https") or not base.hostname or base.username
@@ -38,7 +41,6 @@ def url_base(remote, private, override):
             raise ValueError("--url-base must be an HTTP(S) URL without credentials or a query")
         return override.rstrip("/")
 
-    remote_url = git_text("remote", "get-url", "--", remote)
     remote_url = re.sub(r"^[\w+.-]+::(?=[\w+.-]+://)", "", remote_url)
     if "://" not in remote_url:
         match = re.fullmatch(r"(?:[^@/]+@)?([^:/]+):(.+)", remote_url)
@@ -61,17 +63,34 @@ def url_base(remote, private, override):
     return urlunsplit((scheme, host, f"{quote(repo, safe='/%')}/{endpoint}", "", ""))
 
 
+def publishing_remote(remote, override):
+    if not override:
+        fetch = git_text("remote", "get-url", "--all", "--", remote).splitlines()
+        push = git_text("remote", "get-url", "--push", "--all", "--", remote).splitlines()
+        if len(push) != 1 or fetch != push:
+            raise ValueError("fetch and push destinations differ; select one with --remote-url")
+        return remote, push[0], ()
+    # An explicit push URL prevents pushInsteadOf from redirecting the chosen endpoint.
+    name = f"pr-media-{uuid4().hex}"
+    config = ("-c", f"remote.{name}.url={override}", "-c", f"remote.{name}.pushurl={override}")
+    url = git_text("ls-remote", "--get-url", "--", name, config=config)
+    return name, url, config
+
+
 def committed_paths(ref, paths):
     sha = git_text("rev-parse", "--verify", "--end-of-options", f"{ref}^{{commit}}")
+    destinations = {}
     for path in paths:
-        if PurePosixPath(path).is_absolute() or ".." in PurePosixPath(path).parts:
+        normalized = posixpath.normpath(path)
+        if normalized in (".", "..") or normalized.startswith(("/", "../")):
             raise ValueError(f"expected a repository-relative image path: {path}")
-        if git_text("cat-file", "-t", f"{sha}:{path}") != "blob":
-            raise ValueError(f"expected a file at {sha}:{path}")
-    return sha, {path: path for path in paths}
+        if git_text("cat-file", "-t", f"{sha}:{normalized}") != "blob":
+            raise ValueError(f"expected a file at {sha}:{normalized}")
+        destinations[path] = normalized
+    return sha, destinations
 
 
-def publish(remote, paths):
+def publish(remote, config, paths):
     branch = git_text("symbolic-ref", "HEAD").removeprefix("refs/heads/")
     if branch == "pr-assets":
         raise ValueError("publish images from the task branch")
@@ -82,14 +101,14 @@ def publish(remote, paths):
              .stdout.strip().decode() for path, dest in destinations.items()}
 
     def remote_head():
-        output = git_text("ls-remote", "--refs", "--", remote, ASSETS_REF)
+        output = git_text("ls-remote", "--refs", "--", remote, ASSETS_REF, config=config)
         return output.partition("\t")[0]
 
     parent = remote_head()
     for _ in range(3):
         if parent:
             git("fetch", "--no-tags", "--no-write-fetch-head", "--no-recurse-submodules",
-                "--", remote, parent)
+                "--", remote, parent, config=config)
         with tempfile.TemporaryDirectory(prefix="pr-media-") as directory:
             env = dict(os.environ, GIT_INDEX_FILE=str(Path(directory) / "index"))
             git("read-tree", parent or "--empty", env=env)
@@ -100,7 +119,8 @@ def publish(remote, paths):
             return parent, destinations
         args = ["-p", parent] if parent else []
         sha = git_text("commit-tree", tree, *args, "-m", f"Publish PR media for {branch}")
-        if not git("push", "--", remote, f"{sha}:{ASSETS_REF}", check=False).returncode:
+        result = git("push", "--", remote, f"{sha}:{ASSETS_REF}", config=config, check=False)
+        if not result.returncode:
             return sha, destinations
         latest = remote_head()
         if latest == parent:
@@ -119,64 +139,81 @@ def media_table(rows, columns, images, width, pack):
             return ""
         return f'<img src="{html.escape(images[path])}" alt="{cell(label)}" width="{width}">'
 
-    lines = [f"| View | {cell(columns[0])} | {cell(columns[1])} |", "| --- | --- | --- |"]
-    index = 0
-    while index < len(rows):
-        label, left, right = rows[index]
-        index += 1
-        if pack and not (left and right) and index < len(rows):
-            next_label, next_left, next_right = rows[index]
-            if not (next_left and next_right):
-                first = image(left or right, label)
-                second = image(next_left or next_right, next_label)
-                lines.append(f"| | {cell(label)}<br>{first} | {cell(next_label)}<br>{second} |")
-                index += 1
-                continue
-        lines.append(f"| {cell(label)} | {image(left, label)} | {image(right, label)} |")
+    comparisons = []
+    singles = []
+    for label, left, right in rows:
+        if pack and not (left and right):
+            column = columns[0] if left else columns[1]
+            caption = cell(f"{label} ({column})")
+            singles.append(f"{caption}<br>{image(left or right, label)}")
+        else:
+            comparisons.append(f"| {cell(label)} | {image(left, label)} | {image(right, label)} |")
+    lines = []
+    if comparisons:
+        lines += [f"| View | {cell(columns[0])} | {cell(columns[1])} |", "| --- | --- | --- |"]
+        lines += comparisons
+    if singles:
+        if lines:
+            lines.append("")
+        lines += ["| Image 1 | Image 2 |", "| --- | --- |"]
+        for index in range(0, len(singles), 2):
+            right = singles[index + 1] if index + 1 < len(singles) else ""
+            lines.append(f"| {singles[index]} | {right} |")
     return "\n".join(lines) + "\n"
 
 
-def section_bounds(body, heading):
-    headings = []
+def heading_offset(body, heading):
+    matches = []
     fence = None
+    comment = False
     offset = 0
     for line in body.splitlines(keepends=True):
+        offset += len(line)
         content = line.rstrip(b"\r\n")
-        marker = FENCE.fullmatch(content)
+        marker = FENCE.fullmatch(content) if not comment else None
         if fence:
-            if (marker and marker[1].startswith(fence)
-                    and not marker[2].strip()):
+            if marker and marker[1].startswith(fence) and not marker[2].strip():
                 fence = None
         elif marker and (marker[1][0:1] == b"~" or b"`" not in marker[2]):
             fence = marker[1]
         else:
-            match = HEADING.fullmatch(content)
-            if match:
-                headings.append((offset, offset + len(line), len(match[1]), content))
-        offset += len(line)
-    matches = [index for index, (_, _, _, text) in enumerate(headings)
-               if text.strip() == heading.encode()]
+            unindented = content.lstrip(b" ")
+            if not comment and len(content) - len(unindented) <= 3 and unindented.rstrip() == heading:
+                matches.append(offset)
+            for token in re.findall(rb"<!--|-->", content):
+                comment = token == b"<!--"
     if len(matches) != 1:
-        raise ValueError("--section must match exactly one Markdown heading")
-    index = matches[0]
-    start, content_start, level, _ = headings[index]
-    end = next((offset for offset, _, depth, _ in headings[index + 1:] if depth <= level),
-               len(body))
-    heading_line = body[start:content_start]
-    newline = b"\r\n" if heading_line.endswith(b"\r\n") else b"\n"
-    leading = newline if heading_line.endswith(b"\n") else newline * 2
-    return content_start, end, newline, leading
+        raise ValueError("--section must match exactly one heading outside fenced code and comments")
+    return matches[0]
 
 
-def replace_body(path, original, updated):
-    if updated == original:
-        return
+def body_edit(body, initialize, heading):
+    starts, ends = body.count(START), body.count(END)
+    if starts == ends == 0:
+        if not initialize:
+            raise ValueError("the PR body has no media markers; use --init to insert them")
+        offset = heading_offset(body, heading.encode()) if heading else len(body)
+        newline = b"\r\n" if body[:offset].endswith(b"\r\n") else b"\n"
+        leading = newline if offset else b""
+        if offset and not body[:offset].endswith(b"\n"):
+            leading += newline
+        return offset, offset, newline, leading + START + newline * 2, newline + END + newline * 2
+
+    start = re.search(rb"^" + START + rb"(\r?\n)", body, re.MULTILINE)
+    end = re.search(rb"^" + END + rb"(?:\r?\n|\Z)", body, re.MULTILINE)
+    if starts != 1 or ends != 1 or not start or not end or start.end() > end.start():
+        raise ValueError("the PR body must contain one ordered pair of standalone media markers")
+    if initialize:
+        raise ValueError("the PR body already has media markers; omit --init to update them")
+    newline = start[1]
+    return start.end(), end.start(), newline, newline, newline
+
+
+def replace_body(path, updated):
     with tempfile.TemporaryDirectory(prefix=".pr-media-", dir=path.parent) as directory:
         replacement = Path(directory) / "body"
         replacement.write_bytes(updated)
         shutil.copymode(path, replacement)
-        if path.read_bytes() != original:
-            raise ValueError("the PR body changed while building the media table")
         replacement.replace(path)
 
 
@@ -189,6 +226,7 @@ def main():
     visibility.add_argument("--public", action="store_true", help="use raw-file links")
     visibility.add_argument("--private", action="store_true", help="use blob links with ?raw=true")
     parser.add_argument("--remote", default="origin")
+    parser.add_argument("--remote-url", help="explicit destination for publishing")
     parser.add_argument("--url-base", help="URL prefix immediately before the commit SHA")
     parser.add_argument("--row", nargs=3, action="append", required=True,
                         metavar=("LABEL", "LEFT", "RIGHT"), help="use an empty string for no image")
@@ -196,12 +234,19 @@ def main():
     parser.add_argument("--pack-singles", action="store_true", help="pair adjacent single-image rows")
     parser.add_argument("--width", type=int, default=360)
     parser.add_argument("--body", type=Path)
-    parser.add_argument("--section", help='heading to replace, e.g. "## Screenshots"')
+    parser.add_argument("--init", action="store_true", help="insert a media block in --body")
+    parser.add_argument("--section", help='insert after this heading with --init, e.g. "## Screenshots"')
     args = parser.parse_args()
     if args.width < 1:
         parser.error("--width must be positive")
-    if (args.body is None) != (args.section is None):
-        parser.error("--body and --section must be used together")
+    if args.init and args.body is None:
+        parser.error("--init requires --body")
+    if args.section is not None and not args.init:
+        parser.error("--section requires --init")
+    if args.section is not None and not re.fullmatch(r"#{1,6}[ \t]+\S.*", args.section):
+        parser.error("--section must be an ATX heading, e.g. '## Screenshots'")
+    if args.remote_url and not args.publish:
+        parser.error("--remote-url requires --publish")
     if any(not label.strip() or not (left or right) for label, left, right in args.row):
         parser.error("each row needs a label and at least one image")
     if any(not column.strip() for column in args.columns):
@@ -211,19 +256,23 @@ def main():
         if args.body is not None:
             args.body = args.body.resolve()
             body = args.body.read_bytes()
-            start, end, newline, leading = section_bounds(body, args.section)
-        base = url_base(args.remote, args.private, args.url_base)
+            start, end, newline, leading, trailing = body_edit(body, args.init, args.section)
+        if args.publish:
+            remote, remote_url, config = publishing_remote(args.remote, args.remote_url)
+        else:
+            remote_url = "" if args.url_base else git_text("remote", "get-url", "--", args.remote)
+        base = url_base(remote_url, args.private, args.url_base)
         paths = dict.fromkeys(path for _, left, right in args.row for path in (left, right) if path)
-        sha, destinations = (publish(args.remote, paths) if args.publish
+        sha, destinations = (publish(remote, config, paths) if args.publish
                              else committed_paths(args.sha, paths))
         suffix = "?raw=true" if args.private else ""
         urls = {path: f"{base}/{sha}/{quote(dest)}{suffix}" for path, dest in destinations.items()}
         table = media_table(args.row, args.columns, urls, args.width, args.pack_singles)
         if args.body is not None:
-            content = leading + table.encode().replace(b"\n", newline)
-            if end < len(body):
-                content += newline
-            replace_body(args.body, body, body[:start] + content + body[end:])
+            content = leading + table.encode().replace(b"\n", newline) + trailing
+            updated = body[:start] + content + body[end:]
+            if updated != body:
+                replace_body(args.body, updated)
         print(table, end="")
     except (OSError, ValueError) as error:
         parser.exit(1, f"pr-media: {error}\n")
