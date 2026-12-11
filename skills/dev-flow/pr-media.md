@@ -33,6 +33,5 @@ Whoever pushes the candidate publishes its images. Show before and after side by
 Pass `--row LABEL LEFT RIGHT` for each view, using an empty string for a missing image.
 Committed paths are relative to the repository root. Set `--columns Light Dark` to rename
 the columns or `--pack-singles` to pair single images in a separate table.
-Give the output to the describer or use `--body FILE --init` to insert a marked block.
-Add `--section "## Screenshots"` to insert after that heading instead of at the end.
+Use `--body FILE --init` to append a marked block or `--init` to print it for placement.
 Update the block with `--body FILE` and keep its markers. Use one writer at a time.

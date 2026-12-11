@@ -15,6 +15,7 @@ from uuid import uuid4
 
 ASSETS_REF = "refs/heads/pr-assets"
 FENCE = re.compile(rb" {0,3}(`{3,}|~{3,})(.*)")
+PRE_TAG = re.compile(rb"<pre(?:\s[^>]*)?>|</pre\s*>", re.IGNORECASE)
 START = b"<!-- pr-media:start -->"
 END = b"<!-- pr-media:end -->"
 
@@ -162,51 +163,49 @@ def media_table(rows, columns, images, width, pack):
     return "\n".join(lines) + "\n"
 
 
-def heading_offset(body, heading):
-    matches = []
+def body_markers(body):
+    markers = []
     fence = None
-    comment = False
+    in_pre = False
     offset = 0
     for line in body.splitlines(keepends=True):
-        offset += len(line)
         content = line.rstrip(b"\r\n")
-        marker = FENCE.fullmatch(content) if not comment else None
+        marker = FENCE.fullmatch(content) if not in_pre else None
         if fence:
             if marker and marker[1].startswith(fence) and not marker[2].strip():
                 fence = None
         elif marker and (marker[1][0:1] == b"~" or b"`" not in marker[2]):
             fence = marker[1]
+        elif not in_pre and content in (START, END):
+            markers.append((content, offset, offset + len(line), line[len(content):]))
         else:
-            unindented = content.lstrip(b" ")
-            if not comment and len(content) - len(unindented) <= 3 and unindented.rstrip() == heading:
-                matches.append(offset)
-            for token in re.findall(rb"<!--|-->", content):
-                comment = token == b"<!--"
-    if len(matches) != 1:
-        raise ValueError("--section must match exactly one heading outside fenced code and comments")
-    return matches[0]
+            for tag in PRE_TAG.findall(content):
+                in_pre = not tag.startswith(b"</")
+        offset += len(line)
+    return markers, bool(fence or in_pre)
 
 
-def body_edit(body, initialize, heading):
-    starts, ends = body.count(START), body.count(END)
-    if starts == ends == 0:
+def body_edit(body, initialize):
+    markers, open_example = body_markers(body)
+    if not markers:
         if not initialize:
             raise ValueError("the PR body has no media markers; use --init to insert them")
-        offset = heading_offset(body, heading.encode()) if heading else len(body)
-        newline = b"\r\n" if body[:offset].endswith(b"\r\n") else b"\n"
-        leading = newline if offset else b""
-        if offset and not body[:offset].endswith(b"\n"):
+        if open_example:
+            raise ValueError("cannot append a media block inside an unclosed code example")
+        newline = b"\r\n" if body.endswith(b"\r\n") else b"\n"
+        leading = newline if body else b""
+        if body and not body.endswith(b"\n"):
             leading += newline
-        return offset, offset, newline, leading + START + newline * 2, newline + END + newline * 2
+        return (len(body), len(body), newline,
+                leading + START + newline * 2, newline + END + newline * 2)
 
-    start = re.search(rb"^" + START + rb"(\r?\n)", body, re.MULTILINE)
-    end = re.search(rb"^" + END + rb"(?:\r?\n|\Z)", body, re.MULTILINE)
-    if starts != 1 or ends != 1 or not start or not end or start.end() > end.start():
+    if [marker[0] for marker in markers] != [START, END]:
         raise ValueError("the PR body must contain one ordered pair of standalone media markers")
     if initialize:
         raise ValueError("the PR body already has media markers; omit --init to update them")
-    newline = start[1]
-    return start.end(), end.start(), newline, newline, newline
+    _, _, start, newline = markers[0]
+    _, end, _, _ = markers[1]
+    return start, end, newline, newline, newline
 
 
 def replace_body(path, updated):
@@ -234,17 +233,11 @@ def main():
     parser.add_argument("--pack-singles", action="store_true", help="pair adjacent single-image rows")
     parser.add_argument("--width", type=int, default=360)
     parser.add_argument("--body", type=Path)
-    parser.add_argument("--init", action="store_true", help="insert a media block in --body")
-    parser.add_argument("--section", help='insert after this heading with --init, e.g. "## Screenshots"')
+    parser.add_argument("--init", action="store_true",
+                        help="append a marked block to --body or print it when --body is omitted")
     args = parser.parse_args()
     if args.width < 1:
         parser.error("--width must be positive")
-    if args.init and args.body is None:
-        parser.error("--init requires --body")
-    if args.section is not None and not args.init:
-        parser.error("--section requires --init")
-    if args.section is not None and not re.fullmatch(r"#{1,6}[ \t]+\S.*", args.section):
-        parser.error("--section must be an ATX heading, e.g. '## Screenshots'")
     if args.remote_url and not args.publish:
         parser.error("--remote-url requires --publish")
     if any(not label.strip() or not (left or right) for label, left, right in args.row):
@@ -256,7 +249,7 @@ def main():
         if args.body is not None:
             args.body = args.body.resolve()
             body = args.body.read_bytes()
-            start, end, newline, leading, trailing = body_edit(body, args.init, args.section)
+            start, end, newline, leading, trailing = body_edit(body, args.init)
         if args.publish:
             remote, remote_url, config = publishing_remote(args.remote, args.remote_url)
         else:
@@ -273,6 +266,8 @@ def main():
             updated = body[:start] + content + body[end:]
             if updated != body:
                 replace_body(args.body, updated)
+        elif args.init:
+            table = f"{START.decode()}\n\n{table}\n{END.decode()}\n"
         print(table, end="")
     except (OSError, ValueError) as error:
         parser.exit(1, f"pr-media: {error}\n")

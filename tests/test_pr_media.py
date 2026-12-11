@@ -67,47 +67,76 @@ class PRMediaTest(unittest.TestCase):
             f'Menu (Dark)<br><img src="{base}/before%20%23.png?raw=true" alt="Menu" width="240"> |\n'
         ))
 
-    def test_body_round_trip_preserves_setext_and_comments(self):
+    def test_body_update_preserves_every_byte_outside_markers(self):
         body = self.root / "body.md"
-        prefix = (b"# Summary\r\n\r\n<!--\r\n## Screenshots\r\n-->\r\n"
-                  b"```md\r\n## Screenshots\r\n```\r\n## Screenshots\r\n")
+        prefix = b"# Summary\r\n\r\n<!-- Notes -->\r\n## Screenshots\r\n"
         suffix = b"\r\nChecks\n------\n\n- Passed  \r\n<!-- Notes -->\r\nCaf\xc3\xa9"
-        body.write_bytes(prefix + suffix)
-        args = ("--public", "--sha", self.sha, "--url-base", "https://raw.invalid/team/project",
-                "--body", str(body))
         before = prefix + b"\r\n" + START + b"\r\n"
         after = END + b"\r\n\r\n" + suffix
-        first = self.media(*args, "--row", "Home", "", "after.png",
-                           "--init", "--section", "## Screenshots")
-        self.assertEqual(body.read_bytes(),
-                         before + b"\r\n" + first.stdout.replace(b"\n", b"\r\n") + b"\r\n" + after)
+        body.write_bytes(before + b"\r\nOld table\n\r\n" + after)
+        args = ("--public", "--sha", self.sha, "--url-base", "https://raw.invalid/team/project",
+                "--body", str(body))
         updated = self.media(*args, "--row", "Updated", "before #.png", "")
         self.assertEqual(body.read_bytes(),
                          before + b"\r\n" + updated.stdout.replace(b"\n", b"\r\n") + b"\r\n" + after)
 
+    def test_body_refuses_pair_split_between_fenced_examples(self):
+        body = self.root / "body.md"
+        for fence in (b"```", b"~~~"):
+            with self.subTest(fence=fence):
+                original = (fence + b"html\n" + START + b"\n" + fence
+                            + b"\n\n## Checks\n\nPassed  \r\n\n"
+                            + fence + b"html\n" + END + b"\n" + fence + b"\n")
+                body.write_bytes(original)
+                result = self.media("--public", "--sha", self.sha, "--row", "Home", "", "after.png",
+                                    "--url-base", "https://raw.invalid/team/project",
+                                    "--body", str(body), check=False)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(body.read_bytes(), original)
+
+    def test_body_ignores_preformatted_and_partial_markers(self):
+        body = self.root / "body.md"
+        before = (b'<PRE class="example">\n' + START + b"\n" + END + b"\n</PRE>\n\n"
+                  + b"marker text " + START + b"\n\n")
+        after = b"\n" + END + b" is example text\n"
+        args = ("--public", "--sha", self.sha, "--url-base", "https://raw.invalid/team/project",
+                "--row", "Home", "", "after.png", "--body", str(body))
+        body.write_bytes(before + after)
+        self.assertNotEqual(self.media(*args, check=False).returncode, 0)
+        self.assertEqual(body.read_bytes(), before + after)
+
+        body.write_bytes(before + START + b"\nOld media\n" + END + b"\n" + after)
+        result = self.media(*args)
+        expected = before + START + b"\n\n" + result.stdout + b"\n" + END + b"\n" + after
+        self.assertEqual(body.read_bytes(), expected)
+
     def test_body_requires_explicit_init_and_valid_markers(self):
         body = self.root / "body.md"
         args = ("--public", "--sha", self.sha, "--url-base", "https://raw.invalid/team/project",
-                "--row", "Home", "", "after.png", "--body", str(body))
+                "--row", "Home", "", "after.png")
+        body_args = (*args, "--body", str(body))
         original = b"# Summary\n\nNo trailing newline"
         for invalid in (original, START, END, END + b"\n" + START,
                         START + b"\n" + START + b"\n" + END, START + b"\n" + END + b"\n" + END):
             with self.subTest(invalid=invalid):
                 body.write_bytes(invalid)
-                self.assertNotEqual(self.media(*args, check=False).returncode, 0)
+                self.assertNotEqual(self.media(*body_args, check=False).returncode, 0)
                 self.assertEqual(body.read_bytes(), invalid)
-        commented = b"<!--\n## Screenshots\n-->\n"
-        body.write_bytes(commented)
-        self.assertNotEqual(self.media(*args, "--init", "--section", "## Screenshots",
-                                       check=False).returncode, 0)
-        self.assertEqual(body.read_bytes(), commented)
+
+        for unclosed in (b"```html\n" + START, b"<pre>\n" + END):
+            with self.subTest(unclosed=unclosed):
+                body.write_bytes(unclosed)
+                self.assertNotEqual(self.media(*body_args, "--init", check=False).returncode, 0)
+                self.assertEqual(body.read_bytes(), unclosed)
 
         body.write_bytes(original)
-        first = self.media(*args, "--init")
-        expected = original + b"\n\n" + START + b"\n\n" + first.stdout + b"\n" + END + b"\n\n"
+        first = self.media(*body_args, "--init")
+        block = START + b"\n\n" + first.stdout + b"\n" + END + b"\n"
+        self.assertEqual(self.media(*args, "--init").stdout, block)
+        expected = original + b"\n\n" + block + b"\n"
         self.assertEqual(body.read_bytes(), expected)
-        self.assertNotEqual(self.media(*args, "--init", check=False).returncode, 0)
-        self.media(*args)
+        self.assertNotEqual(self.media(*body_args, "--init", check=False).returncode, 0)
+        self.media(*body_args)
         self.assertEqual(body.read_bytes(), expected)
 
     def test_committed_paths_are_normalized_from_the_repository_root(self):
