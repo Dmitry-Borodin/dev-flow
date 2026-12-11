@@ -73,20 +73,21 @@ class PRMediaTest(unittest.TestCase):
         suffix = b"\r\nChecks\n------\n\n- Passed  \r\n<!-- Notes -->\r\nCaf\xc3\xa9"
         before = prefix + b"\r\n" + START + b"\r\n"
         after = END + b"\r\n\r\n" + suffix
-        body.write_bytes(before + b"\r\nOld table\n\r\n" + after)
+        body.write_bytes(before + b"\r\n| Old table |\n\r\n" + after)
         args = ("--public", "--sha", self.sha, "--url-base", "https://raw.invalid/team/project",
                 "--body", str(body))
         updated = self.media(*args, "--row", "Updated", "before #.png", "")
         self.assertEqual(body.read_bytes(),
                          before + b"\r\n" + updated.stdout.replace(b"\n", b"\r\n") + b"\r\n" + after)
 
-    def test_body_refuses_pair_split_between_fenced_examples(self):
+    def test_body_refuses_pair_split_between_examples(self):
         body = self.root / "body.md"
-        for fence in (b"```", b"~~~"):
-            with self.subTest(fence=fence):
-                original = (fence + b"html\n" + START + b"\n" + fence
+        for opener, closer in ((b"```html", b"```"), (b"~~~html", b"~~~"),
+                               (b'<pre\n class="sample">', b"</pre>")):
+            with self.subTest(opener=opener):
+                original = (opener + b"\n" + START + b"\n\n" + closer
                             + b"\n\n## Checks\n\nPassed  \r\n\n"
-                            + fence + b"html\n" + END + b"\n" + fence + b"\n")
+                            + opener + b"\n\n" + END + b"\n" + closer + b"\n")
                 body.write_bytes(original)
                 result = self.media("--public", "--sha", self.sha, "--row", "Home", "", "after.png",
                                     "--url-base", "https://raw.invalid/team/project",
@@ -94,40 +95,36 @@ class PRMediaTest(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertEqual(body.read_bytes(), original)
 
-    def test_body_ignores_preformatted_and_partial_markers(self):
+    def test_body_refuses_extra_marker_substrings(self):
         body = self.root / "body.md"
-        before = (b'<PRE class="example">\n' + START + b"\n" + END + b"\n</PRE>\n\n"
-                  + b"marker text " + START + b"\n\n")
-        after = b"\n" + END + b" is example text\n"
+        block = START + b"\n\n| Old media |\n\n" + END + b"\n"
+        before = b"Example marker: `" + START + b"`\n\n"
+        after = b"\n<pre>\n" + END + b"\n</pre>\n"
         args = ("--public", "--sha", self.sha, "--url-base", "https://raw.invalid/team/project",
                 "--row", "Home", "", "after.png", "--body", str(body))
-        body.write_bytes(before + after)
-        self.assertNotEqual(self.media(*args, check=False).returncode, 0)
-        self.assertEqual(body.read_bytes(), before + after)
-
-        body.write_bytes(before + START + b"\nOld media\n" + END + b"\n" + after)
-        result = self.media(*args)
-        expected = before + START + b"\n\n" + result.stdout + b"\n" + END + b"\n" + after
-        self.assertEqual(body.read_bytes(), expected)
+        for original in (before + block, block + after, before + END, START + b"\n" + END + b" extra"):
+            with self.subTest(original=original):
+                body.write_bytes(original)
+                self.assertNotEqual(self.media(*args, check=False).returncode, 0)
+                self.assertEqual(body.read_bytes(), original)
+        for original in (before, after):
+            with self.subTest(original=original):
+                body.write_bytes(original)
+                self.assertNotEqual(self.media(*args, "--init", check=False).returncode, 0)
+                self.assertEqual(body.read_bytes(), original)
 
     def test_body_requires_explicit_init_and_valid_markers(self):
         body = self.root / "body.md"
         args = ("--public", "--sha", self.sha, "--url-base", "https://raw.invalid/team/project",
                 "--row", "Home", "", "after.png")
         body_args = (*args, "--body", str(body))
-        original = b"# Summary\n\nNo trailing newline"
+        original = b"# Summary\n\nThe `<pre>` tag preserves whitespace."
         for invalid in (original, START, END, END + b"\n" + START,
                         START + b"\n" + START + b"\n" + END, START + b"\n" + END + b"\n" + END):
             with self.subTest(invalid=invalid):
                 body.write_bytes(invalid)
                 self.assertNotEqual(self.media(*body_args, check=False).returncode, 0)
                 self.assertEqual(body.read_bytes(), invalid)
-
-        for unclosed in (b"```html\n" + START, b"<pre>\n" + END):
-            with self.subTest(unclosed=unclosed):
-                body.write_bytes(unclosed)
-                self.assertNotEqual(self.media(*body_args, "--init", check=False).returncode, 0)
-                self.assertEqual(body.read_bytes(), unclosed)
 
         body.write_bytes(original)
         first = self.media(*body_args, "--init")

@@ -14,8 +14,6 @@ from uuid import uuid4
 
 
 ASSETS_REF = "refs/heads/pr-assets"
-FENCE = re.compile(rb" {0,3}(`{3,}|~{3,})(.*)")
-PRE_TAG = re.compile(rb"<pre(?:\s[^>]*)?>|</pre\s*>", re.IGNORECASE)
 START = b"<!-- pr-media:start -->"
 END = b"<!-- pr-media:end -->"
 
@@ -163,35 +161,11 @@ def media_table(rows, columns, images, width, pack):
     return "\n".join(lines) + "\n"
 
 
-def body_markers(body):
-    markers = []
-    fence = None
-    in_pre = False
-    offset = 0
-    for line in body.splitlines(keepends=True):
-        content = line.rstrip(b"\r\n")
-        marker = FENCE.fullmatch(content) if not in_pre else None
-        if fence:
-            if marker and marker[1].startswith(fence) and not marker[2].strip():
-                fence = None
-        elif marker and (marker[1][0:1] == b"~" or b"`" not in marker[2]):
-            fence = marker[1]
-        elif not in_pre and content in (START, END):
-            markers.append((content, offset, offset + len(line), line[len(content):]))
-        else:
-            for tag in PRE_TAG.findall(content):
-                in_pre = not tag.startswith(b"</")
-        offset += len(line)
-    return markers, bool(fence or in_pre)
-
-
 def body_edit(body, initialize):
-    markers, open_example = body_markers(body)
-    if not markers:
-        if not initialize:
-            raise ValueError("the PR body has no media markers; use --init to insert them")
-        if open_example:
-            raise ValueError("cannot append a media block inside an unclosed code example")
+    counts = body.count(START), body.count(END)
+    if initialize:
+        if counts != (0, 0):
+            raise ValueError("the PR body already contains media marker text")
         newline = b"\r\n" if body.endswith(b"\r\n") else b"\n"
         leading = newline if body else b""
         if body and not body.endswith(b"\n"):
@@ -199,13 +173,19 @@ def body_edit(body, initialize):
         return (len(body), len(body), newline,
                 leading + START + newline * 2, newline + END + newline * 2)
 
-    if [marker[0] for marker in markers] != [START, END]:
+    if counts == (0, 0):
+        raise ValueError("the PR body has no media markers; use --init to insert them")
+    start = re.search(rb"^" + START + rb"(\r?\n)", body, re.MULTILINE)
+    end = re.search(rb"^" + END + rb"(?:\r?\n|\Z)", body, re.MULTILINE)
+    if counts != (1, 1) or not start or not end or start.end() > end.start():
         raise ValueError("the PR body must contain one ordered pair of standalone media markers")
-    if initialize:
-        raise ValueError("the PR body already has media markers; omit --init to update them")
-    _, _, start, newline = markers[0]
-    _, end, _, _ = markers[1]
-    return start, end, newline, newline, newline
+    # A unique pair shown in separate examples can surround unrelated body text.
+    content = body[start.end():end.start()]
+    if any(line.strip() and not (line.startswith(b"|") and line.endswith(b"|"))
+           for line in content.splitlines()):
+        raise ValueError("the media markers must enclose only generated table lines")
+    newline = start[1]
+    return start.end(), end.start(), newline, newline, newline
 
 
 def replace_body(path, updated):

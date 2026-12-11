@@ -34,4 +34,4 @@ Pass `--row LABEL LEFT RIGHT` for each view, using an empty string for a missing
 Committed paths are relative to the repository root. Set `--columns Light Dark` to rename
 the columns or `--pack-singles` to pair single images in a separate table.
 Use `--body FILE --init` to append a marked block or `--init` to print it for placement.
-Update the block with `--body FILE` and keep its markers. Use one writer at a time.
+Update with `--body FILE`, keeping one marker pair around the table. Use one writer at a time.
