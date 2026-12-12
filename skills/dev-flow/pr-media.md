@@ -22,19 +22,16 @@ Whoever pushes the candidate publishes its images. Show before and after side by
 - **Attachment upload**, where the host's tools can upload with your credentials: write the body
   with local image paths and let the upload replace them with attachment links when the PR
   opens or its body is edited. Attachments keep the repository's access rights.
-- **Assets branch**, when the upload is refused or missing:
-  1. Keep one orphan branch `pr-assets` in the same repository, with no history shared with the
-     code. It inherits the code's access rights, so a private project's images stay private.
-  2. Right after the candidate push, commit images only to that branch, under a folder named
-     after the task branch: `<branch>/<name>.png`. Push it with git; never put them on the task
-     or base branch. If the push is rejected, fetch, rebase and push again.
-  3. Link each image by the assets commit SHA, not the branch, so it never changes:
-     - public repository: the host's raw-file URL,
-       `<img src="https://<raw-host>/<owner>/<repo>/<SHA>/<branch>/<name>.png" width="360">`;
-     - private repository: the file's web URL with the host's raw parameter,
-       `https://<host>/<owner>/<repo>/blob/<SHA>/<branch>/<name>.png?raw=true`; only readers
-       with access see it.
-  4. Don't delete the assets branch: merged PRs keep linking to it.
+- **Linked images:** run [scripts/pr-media.py](scripts/pr-media.py) from the task repository.
+  Use `--sha SHA` for files committed at that SHA, or `--publish` for local files. Run
+  `--publish` after pushing the task branch. It commits under `<branch>/` on the separate
+  `pr-assets` branch, pushes it and links the resulting commit. Keep that branch for merged PRs.
+  Choose `--public` for raw-file links or `--private` for access-controlled blob links.
+  Use `--remote-url` to choose a publishing destination when fetch and push URLs differ,
+  and `--url-base` if the host needs a different URL prefix before the commit SHA.
 
-Put the image lines, local paths or links, in the describer's brief. When an image is replaced
-later, swap its line in the body directly, as with check result links.
+Pass `--row LABEL LEFT RIGHT` for each view, using an empty string for a missing image.
+Committed paths are relative to the repository root. Set `--columns Light Dark` to rename
+the columns or `--pack-singles` to pair single images in a separate table.
+Use `--body FILE --init` to append a marked block or `--init` to print it for placement.
+Update with `--body FILE`, keeping one marker pair around the table. Use one writer at a time.
