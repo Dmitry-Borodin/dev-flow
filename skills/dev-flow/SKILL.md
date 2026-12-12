@@ -172,7 +172,8 @@ override them.
 - After a round, assign a re-review: the fixes and their reach, not a fresh full hunt. After a
   design change, assign a first review instead.
 - Before repairing a candidate that does not converge, assign a design consult: after round 2 if a
-  fix broke the same mechanism or the design must change, otherwise after round 3. After round 4,
+  fix broke the same mechanism or the design must change, otherwise after round 3. The consult
+  first checks whether the scope or the review bar outgrew the task. After round 4,
   at the latest 5, stop and ask the operator.
 
 ### Wait
