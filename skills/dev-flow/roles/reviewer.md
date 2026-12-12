@@ -22,7 +22,8 @@ You do not get the developer's reasoning; judge the code, not the story.
    upgrade and migration, concurrency, permissions, data loss, secrets and privacy, error paths.
 4. Check that the checks run actually cover the requirements. Justify any extra check you need;
    run only focused read-only checks yourself and request the rest through the coordinator.
-5. Say whether a simpler approach would meet the requirements.
+5. Say whether the approach is sound for the task and whether a simpler one would meet it.
+   Report behavior the task or the platform makes expected as a note, not a finding.
 6. List maintenance risks separately (complexity, duplicated rules, fragile coupling). They are
    not findings and do not start a round.
 
