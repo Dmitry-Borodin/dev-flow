@@ -119,6 +119,9 @@ use the PR body with public facts only; the coordinator may append a remaining-w
   changes. Blocked, pending or interrupted is not passed.
 - Run short checks directly; give a long one to an observer.
 - Report actual evidence and its limits; a focused pass proves no broader gate.
+- Verify automatically (CI, disposable machines, headless clients); never hand the operator manual
+  test steps or list their own installs as remaining work. State what you cannot reproduce as a
+  limit.
 
 ## Roles
 
@@ -169,12 +172,16 @@ override them.
 
 - The developer fixes confirmed findings. The coordinator checks P3-only fixes itself, without a
   new round, and closes an unsupported finding with a reason.
+- Fix every small finding that is easy to fix. A small one whose fix needs a new mechanism, new
+  state or a diff large for the problem is an operator question.
 - After a round, assign a re-review: the fixes and their reach, not a fresh full hunt. After a
   design change, assign a first review instead.
 - Before repairing a candidate that does not converge, assign a design consult: after round 2 if a
   fix broke the same mechanism or the design must change, otherwise after round 3. The consult
   first checks whether the scope or the review bar outgrew the task. After round 4,
   at the latest 5, stop and ask the operator.
+- Never park a non-converging task yourself: report the obstacle that makes the simple fix hard
+  and what removing it takes, and decide with the operator.
 
 ### Wait
 
