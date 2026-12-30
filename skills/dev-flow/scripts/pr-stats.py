@@ -4,20 +4,125 @@
 Lines are counted per code area. A project declares its areas in a rules file (--areas FILE):
 one rule per line, `PATTERN AREA`, first match wins, `*` also matches `/`, `#` starts a comment.
 Areas appear in the table in the order the file first names them; a changed path that matches no
-rule is refused. Without --areas the built-in rules below split tests, documentation and code.
+rule is refused. Without --areas the built-in rules below split tests, documentation, translations
+and code. To cover a new translation layout, see TRANSLATION_FILES and TRANSLATION_FOLDERS.
 """
 import argparse
+import collections
 import fnmatch
+import re
 import subprocess
 import sys
 
+# Add a translation layout here if the path alone proves it, with a case in tests/test_pr_stats.py.
+TRANSLATION_FILES = (
+    "*.strings", "*.stringsdict", "*.xcstrings",  # Apple
+    "*/values/*strings*.xml", "*/values-*/*strings*.xml",  # Android, Compose Multiplatform
+    "*/values/*plurals*.xml", "*/values-*/*plurals*.xml",
+    "*/messages.properties", "*/messages_*.properties",  # Java, Spring
+    "*.po", "*.pot", "*.xlf", "*.xliff", "*.resw",  # gettext, XLIFF, Windows
+)
+# Otherwise add its folder here, with its file types. Such a file also needs a language in its name
+# or in a folder below, so i18n/index.ts, i18n/config.json and i18n/package.json stay code.
+TEXT_TYPES = ("json", "json5", "yml", "yaml", "toml", "properties", "ini", "csv", "xml", "arb", "ftl")
+TRANSLATION_FOLDERS = {
+    **dict.fromkeys(("i18n", "l10n", "locale", "locales", "_locales", "language", "translation", "translations",
+                     "localization", "localizations", "localisation", "localisations"), (*TEXT_TYPES, "ts")),
+    "lang": (*TEXT_TYPES, "ts", "php"),  # Laravel keeps its texts in PHP arrays.
+    **dict.fromkeys(("fastlane/metadata", "metadata/android", "play/listings", "play/release-notes"), ("txt",)),
+}
+# ISO 639-1, then the three-letter codes that projects use.
+LANGUAGES = frozenset("""
+    aa ab ae af ak am an ar as av ay az ba be bg bh bi bm bn bo br bs ca ce ch co cr cs cu cv cy da de dv dz ee
+    el en eo es et eu fa ff fi fj fo fr fy ga gd gl gn gu gv ha he hi ho hr ht hu hy hz ia id ie ig ii ik in io
+    is it iu iw ja ji jv ka kg ki kj kk kl km kn ko kr ks ku kv kw ky la lb lg li ln lo lt lu lv mg mh mi mk ml
+    mn mr ms mt my na nb nd ne ng nl nn no nr nv ny oc oj om or os pa pi pl ps pt qu rm rn ro ru rw sa sc sd se
+    sg sh si sk sl sm sn so sq sr ss st su sv sw ta te tg th ti tk tl tn to tr ts tt tw ty ug uk ur uz ve vi vo
+    wa wo xh yi yo za zh zu
+    arz ast azb bar ber bqi ceb chr ckb cnr csb dsb fil fur gsw haw hin hsb kab kmr lad lzh mai mni mnw nan nds nqo
+    pap pcm ry sah sat scn sco sma smj sme szl tai tlh tok tzm vec yue zgh
+""".split())
+WIDESPREAD = frozenset("en de es fr ja ko pl pt ru uk zh".split())
+# A language tag: de, pt-BR, pt-rBR, zh_Hans_CN, es-419, b+sr+Latn.
+TAG = r"(?:b\+)?[a-z]{2,3}(?:[-_+](?:r?[A-Z]{2}|[a-z]{2}|[A-Z][a-z]{3}|[0-9]{3}))*"
 DEFAULT_RULES = (
     ("tests", ("test/*", "tests/*", "*/test/*", "*/tests/*", "__tests__/*", "*/__tests__/*",
                "spec/*", "*/spec/*", "*/androidTest/*", "*_test.*", "*-test.*", "*.test.*",
                "*_spec.*", "*.spec.*", "test_*", "*/test_*", "*_tests.*", "*Test.*", "*Tests.*")),
     ("documentation", ("docs/*", "doc/*", "*.md", "*.rst", "*.adoc", "LICENSE*")),
+    ("translations", ()),  # Split off code by translation_test().
     ("code", ("*",)),
 )
+
+
+def language(tag):
+    """The language code of a tag, or None if the text is not a known language."""
+    code = re.split("[-_+]", tag.removeprefix("b+"))[0]
+    return code if code in LANGUAGES and re.fullmatch(TAG, tag) else None
+
+
+def in_translation_folder(path):
+    folder, _, name = f"/{path}".rpartition("/")
+    stem, _, extension = name.rpartition(".")
+    for known, extensions in TRANSLATION_FOLDERS.items():
+        _, found, below = f"{folder}/".lower().partition(f"/{known}/")
+        if found and extension in extensions:
+            suffix = re.fullmatch(rf".*?[-_.]({TAG})", stem)
+            folders = folder[len(folder) + 1 - len(below):].split("/")
+            return any(map(language, [*folders, stem, suffix[1] if suffix else ""]))
+    return False
+
+
+def language_slots(path):
+    """(path with the language cut out, language tag) pairs; the tag of a source text may be ""."""
+    *folders, name = path.split("/")
+    stem, _, extension = name.rpartition(".")
+    if extension in (*TEXT_TYPES, "txt"):
+        parts = [*folders, stem] if extension != "txt" else folders  # words/de.txt is often a word list.
+        for index, part in enumerate(parts):
+            if re.fullmatch("[a-z]{2}", part) or language(part):
+                yield ("tag", *parts[:index], None, *parts[index + 1:], extension), part
+    separator = {"properties": "_", "resx": "."}.get(extension)
+    if separator:  # app.properties and app_de.properties, Form.resx and Form.de.resx
+        yield ("suffix", *folders, stem, extension), ""
+        suffix = re.fullmatch(rf"(.+?){re.escape(separator)}({TAG})", stem)
+        if suffix and (len(suffix[2]) == 2 or language(suffix[2])):
+            yield ("suffix", *folders, suffix[1], extension), suffix[2]
+    if folders and fnmatch.fnmatchcase(name, "*arrays*.xml"):  # Android: values and values-de
+        values, _, tag = folders[-1].partition("-")
+        if values == "values" and (not tag or language(tag)):
+            yield ("values", *folders[:-1], name), tag
+
+
+def is_fixture(path):
+    return any(part.lower() == "fixtures" or part.endswith(("Test", "Tests")) for part in path.split("/")[:-1])
+
+
+def translation_test(paths):
+    """A test for paths that are "code" by DEFAULT_RULES; `paths` are all files of the project.
+
+    Where neither TRANSLATION_FILES nor TRANSLATION_FOLDERS decide, the other files do. "de.json"
+    or "de/a.json" alone may be a country, a word or a package. It is a translation if the same file
+    exists in another language, a widespread one is among them, and no two-letter name in that place
+    is something else: fr.json beside gf.json is a list of countries. A source text without a language
+    in its name, such as app.properties, stands for a widespread language.
+    """
+    tags = collections.defaultdict(set)
+    for path in paths:
+        for slot, tag in language_slots(path):
+            tags[slot].add(tag)
+
+    def is_set(found):
+        codes = {language(tag) if tag else "en" for tag in found}
+        return len(found) > 1 and None not in codes and bool(codes & WIDESPREAD)
+
+    def is_translation(path):
+        return not is_fixture(path) and (
+            any(fnmatch.fnmatchcase(f"/{path}", pattern) for pattern in TRANSLATION_FILES)
+            or in_translation_folder(path)
+            or any(is_set(tags[slot]) for slot, _ in language_slots(path)))
+
+    return is_translation
 
 
 def load_rules(path, refusals):
@@ -77,19 +182,32 @@ def git(*arguments):
     return result.stdout if result.returncode == 0 else None
 
 
-def numstat(rules, base):
+def is_typescript(path, base):
+    """Whether a .ts file is not a Qt translation, which is XML of the type TS."""
+    commits = ("HEAD", (git("merge-base", base, "HEAD") or "").strip())  # The second has deleted files.
+    return not any(git("grep", "-l", "<!DOCTYPE TS>", commit, "--", f":(top,literal){path}") for commit in commits)
+
+
+def numstat(rules, base, built_in=False):
     """Lines per area over base...HEAD, plus unclassified paths; None if Git cannot diff."""
     output = git("diff", "--numstat", "-z", "-M", f"{base}...HEAD")
     if output is None:
         return None, []
     totals = {name: [0, 0] for name in areas_of(rules)}
-    unclassified, fields, index = [], output.split("\0"), 0
+    changes, unclassified, fields, index = [], [], output.split("\0"), 0
     while index < len(fields) and fields[index]:
         added, removed, path = fields[index].split("\t", 2)
         index += 1
         if path == "":  # A rename lists its old and new paths as separate fields.
             path, index = fields[index + 1], index + 2
+        changes.append((added, removed, path))
+    if built_in:
+        files = (git("ls-tree", "-r", "-z", "--name-only", "--full-tree", "HEAD") or "").split("\0")
+        is_translation = translation_test({*files, *(path for _, _, path in changes)})
+    for added, removed, path in changes:
         name = area(rules, path)
+        if built_in and name == "code" and is_translation(path):
+            name = "code" if path.endswith(".ts") and is_typescript(path, base) else "translations"
         if name is None:
             unclassified.append(path)
             continue
@@ -134,7 +252,7 @@ def main(argv=None):
     if not head or git("rev-parse", "--verify", "--quiet", f"{args.base}^{{commit}}") is None:
         refusals.append(f"cannot resolve HEAD and base {one_line(args.base)!r}")
     elif rules:
-        totals, unclassified = numstat(rules, args.base)
+        totals, unclassified = numstat(rules, args.base, built_in=not args.areas)
         if totals is None:
             refusals.append(f"cannot diff {one_line(args.base)}...HEAD")
         refusals += [f"unclassified path {path!r}; add an area rule" for path in unclassified]

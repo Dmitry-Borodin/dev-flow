@@ -213,9 +213,10 @@ override them.
 
 The PR body ends with the block that [scripts/pr-stats.py](scripts/pr-stats.py) prints for the
 pushed head: `--base` ref, `--areas` the project's rules file if it has one (built-in: tests,
-documentation, code), `--review-cycles` rounds, `--purpose AREA=TEXT` for each changed area and
-`--check NAME=URL` for results not shown on the PR. Write it to its own file and use it only if
-the script exits 0; it refuses a dirty tree, an unclassified path and a missing purpose.
+documentation, translations, code), `--review-cycles` rounds, `--purpose AREA=TEXT` for each
+changed area and `--check NAME=URL` for results not shown on the PR. Write it to its own file and
+use it only if the script exits 0; it refuses a dirty tree, an unclassified path and a missing
+purpose. A new translation layout is added in the tables at the top of the script.
 
 ## Completion
 
