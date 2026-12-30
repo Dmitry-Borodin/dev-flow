@@ -123,6 +123,10 @@ class SkillStructureTest(unittest.TestCase):
         self.assertEqual(fields.get("disable-model-invocation"), "true")
         policy = (SYNC.parent / "agents" / "openai.yaml").read_text(encoding="utf-8")
         self.assertIn("allow_implicit_invocation: false", policy)
+        # Without its own .git, Git commands in private/ would act on the public repository.
+        guard = text.find("Check that `private/.git` exists")
+        self.assertNotEqual(guard, -1)
+        self.assertLess(guard, text.index("git -C private fetch"))
         lines = text.splitlines()
         self.assertLessEqual(len(lines), MAX_SYNC_LINES)
         self.assertEqual([line for line in body(lines) if len(line) > MAX_WIDTH], [])

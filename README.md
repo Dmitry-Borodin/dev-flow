@@ -43,7 +43,8 @@ parameter in the project instructions; the top of [SKILL.md](skills/dev-flow/SKI
 
 ### Private repository
 
-Clone the private repository into `private/`, add `private/` to the project's `.gitignore` and
+Optional: without one, do not install private-sync; dev-flow keeps tasks in the project itself.
+To use one, clone the private repository into `private/`, add `private/` to the project's `.gitignore` and
 put this in the project instructions:
 
 ```markdown
