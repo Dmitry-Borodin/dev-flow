@@ -6,10 +6,13 @@ disable-model-invocation: true
 
 # Private sync
 
-Run only when the operator invokes it: never after edits, at handoff or before removing a
-worktree.
-
 `private/` is a separate Git repository inside the project, ignored by the project itself.
+
+Run the [steps](#steps) only when the operator invokes this skill: never after edits, at handoff
+or before removing a worktree. Agents follow [What goes where](#what-goes-where) whenever they
+write to `private/`.
+
+## What goes where
 
 **Rules go through a pull request, working material through this skill.**
 
@@ -20,7 +23,9 @@ worktree.
   Agents write it in place and leave it uncommitted. It is already agreed with the operator,
   whoever left it, so this skill commits all of it without asking.
 
-`private/AGENTS.md` may name the paths of each kind. A path that could be either is a rule.
+A path that could be either is a rule. Leave uncommitted changes of others as they are.
+`private/AGENTS.md` links here and adds only what differs in the project, such as the paths of
+each kind.
 
 ## Steps
 
