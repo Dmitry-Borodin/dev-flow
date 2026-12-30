@@ -1,35 +1,37 @@
 ---
 name: private-sync
-description: "Manual only: run when the operator explicitly invokes it; never invoke on your own. Commit and push the working material in private/, the project's private repository."
-disable-model-invocation: true
+description: "Use before changing files in private/, the project's private repository, and when the operator asks to sync, commit or push it."
 ---
 
 # Private sync
 
-Run only when the operator invokes it: never after edits, at handoff or before removing a
-worktree.
-
 `private/` is a separate Git repository inside the project, ignored by the project itself.
 
-**Rules go through a pull request, working material through this skill.**
+Follow [What goes where](#what-goes-where) whenever you write to `private/`. Do not commit to its
+default branch on your own initiative: run the [sync](#sync) when the operator asks for it.
+
+## What goes where
+
+**Rules go through a pull request, working material through the sync.**
 
 - **Rules** tell agents how to work: `AGENTS.md`, other instructions, the task format, scripts,
-  configuration. A change is a branch and a pull request in the private repository, merged with
-  the operator's consent. This skill never commits it.
+  configuration. Commit a change to its own branch and open a pull request in the private
+  repository; merge it with the operator's consent.
 - **Working material** comes from doing tasks: task files, state, drafts, reports, collected data.
   Agents write it in place and leave it uncommitted. It is already agreed with the operator,
-  whoever left it, so this skill commits all of it without asking.
+  whoever left it, so the sync commits all of it without asking.
 
-`private/AGENTS.md` may name the paths of each kind. A path that could be either is a rule.
+A path that could be either is a rule. Leave uncommitted changes of others as they are.
+`private/AGENTS.md` links here and adds only what differs in the project, such as the paths of
+each kind.
 
-## Steps
+## Sync
 
 Run every command from the project root.
 
 1. Check that `private/.git` exists and `git -C private remote` prints a remote. If not, there is
-   nothing to sync: say which one is missing, change nothing and stop. Without its own `.git`,
-   `git -C private` acts on the project's repository and could publish to it. Never create the
-   private repository or its remote yourself.
+   nothing to sync: say which one is missing and stop. Without its own `.git`, `git -C private`
+   acts on the project's repository and could publish to it.
 2. Run `git -C private fetch`, then `git -C private status -sb --untracked-files=all`. If the
    current branch is not the default one, or a merge or rebase is in progress, stop and report.
 3. Sort every uncommitted path, deletions included, into rules and working material. Leave out

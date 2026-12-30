@@ -48,9 +48,10 @@ To use one, clone the private repository into `private/`, add `private/` to the 
 put this in the project instructions:
 
 ```markdown
-If `private/AGENTS.md` exists, read and follow it as well. Rule changes in `private/` go through a
-pull request in that repository. Leave task files and other working material there uncommitted: the
-operator syncs them with the private-sync skill; agents never invoke it on their own.
+If `private/AGENTS.md` exists, read and follow it as well. Before writing to `private/`, read
+[what goes where](https://github.com/Dmitry-Borodin/dev-flow/blob/master/skills/private-sync/SKILL.md#what-goes-where).
 ```
+
+The rules for `private/` live only in the skill; do not copy them into projects.
 
 `python3 -m unittest discover -s tests` checks the structure of the skills.

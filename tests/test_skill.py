@@ -118,11 +118,10 @@ class SkillStructureTest(unittest.TestCase):
         text = SYNC.read_text(encoding="utf-8")
         fields = self.frontmatter(text)
         self.assertEqual(fields.get("name"), "private-sync")
-        self.assertIn("Manual only", fields.get("description", ""))
-        # Only the operator may start it, in either agent.
-        self.assertEqual(fields.get("disable-model-invocation"), "true")
-        policy = (SYNC.parent / "agents" / "openai.yaml").read_text(encoding="utf-8")
-        self.assertIn("allow_implicit_invocation: false", policy)
+        self.assertTrue(fields.get("description"))
+        # The operator may ask an agent for the sync; the agent must not start it unasked.
+        self.assertNotIn("disable-model-invocation", fields)
+        self.assertIn("on your own initiative", text)
         # Without its own .git, Git commands in private/ would act on the public repository.
         guard = text.find("Check that `private/.git` exists")
         self.assertNotEqual(guard, -1)
