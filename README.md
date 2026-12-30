@@ -50,7 +50,6 @@ put this in the project instructions:
 ```markdown
 If `private/AGENTS.md` exists, read and follow it as well. Before writing to `private/`, read
 [what goes where](https://github.com/Dmitry-Borodin/dev-flow/blob/master/skills/private-sync/SKILL.md#what-goes-where).
-Only the operator runs the private-sync skill.
 ```
 
 The rules for `private/` live only in the skill; do not copy them into projects.

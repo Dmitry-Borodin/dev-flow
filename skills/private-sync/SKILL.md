@@ -1,32 +1,31 @@
 ---
 name: private-sync
-description: "Manual only, for the operator. Commit and push the working material in private/, the project's private repository."
-disable-model-invocation: true
+description: "Use before changing files in private/, the project's private repository, and when the operator asks to sync, commit or push it."
 ---
 
 # Private sync
 
 `private/` is a separate Git repository inside the project, ignored by the project itself.
 
-Agents follow [What goes where](#what-goes-where) whenever they write to `private/`. Only the
-operator starts the [steps](#steps).
+Follow [What goes where](#what-goes-where) whenever you write to `private/`. Do not commit to its
+default branch on your own initiative: run the [sync](#sync) when the operator asks for it.
 
 ## What goes where
 
-**Rules go through a pull request, working material through this skill.**
+**Rules go through a pull request, working material through the sync.**
 
 - **Rules** tell agents how to work: `AGENTS.md`, other instructions, the task format, scripts,
-  configuration. A change is a branch and a pull request in the private repository, merged with
-  the operator's consent.
+  configuration. Commit a change to its own branch and open a pull request in the private
+  repository; merge it with the operator's consent.
 - **Working material** comes from doing tasks: task files, state, drafts, reports, collected data.
   Agents write it in place and leave it uncommitted. It is already agreed with the operator,
-  whoever left it, so this skill commits all of it without asking.
+  whoever left it, so the sync commits all of it without asking.
 
 A path that could be either is a rule. Leave uncommitted changes of others as they are.
 `private/AGENTS.md` links here and adds only what differs in the project, such as the paths of
 each kind.
 
-## Steps
+## Sync
 
 Run every command from the project root.
 
