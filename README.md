@@ -8,15 +8,24 @@ role; overrides go in the project instructions or a local file in the skill's in
 Some native subagent tools take a worker's compact limit in its role definition; others cannot
 set one per worker, and the worker inherits the parent session's.
 
+The repository also holds [private-sync](skills/private-sync/SKILL.md), a separate skill for
+projects that keep task files and agent rules in a private repository at `private/`. Neither skill
+needs the other.
+
 ## Install
 
-From the repository root:
+Each skill is one link per agent; link only those you want. From the repository root:
 
 ```sh
 mkdir -p ~/.claude/skills ~/.agents/skills
 ln -s "$PWD/skills/dev-flow" ~/.claude/skills/dev-flow   # Claude Code
 ln -s "$PWD/skills/dev-flow" ~/.agents/skills/dev-flow   # Codex
+
+ln -s "$PWD/skills/private-sync" ~/.claude/skills/private-sync
+ln -s "$PWD/skills/private-sync" ~/.agents/skills/private-sync
 ```
+
+To turn a skill off, remove its links.
 
 For Claude Code's native developer and reviewer agents, also link the definitions:
 
@@ -29,7 +38,18 @@ OpenCode may already read these directories; add a link to its own skills direct
 
 ## Configure a project
 
-Once installed, the skill applies to every development task. To override a default, declare its
+Once installed, dev-flow applies to every development task. To override a default, declare its
 parameter in the project instructions; the top of [SKILL.md](skills/dev-flow/SKILL.md) lists them.
 
-`python3 -m unittest discover -s tests` checks the skill's structure.
+### Private repository
+
+Clone the private repository into `private/`, add `private/` to the project's `.gitignore` and
+put this in the project instructions:
+
+```markdown
+If `private/AGENTS.md` exists, read and follow it as well. Rule changes in `private/` go through a
+pull request in that repository. Leave task files and other working material there uncommitted: the
+operator syncs them with the private-sync skill; agents never invoke it on their own.
+```
+
+`python3 -m unittest discover -s tests` checks the structure of the skills.
