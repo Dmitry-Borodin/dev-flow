@@ -12,7 +12,7 @@ SYNC = SKILL_DIR.parent / "private-sync" / "SKILL.md"
 MAX_SKILL_LINES = 500
 MAX_ROLE_LINES = 200
 MAX_MODELS_LINES = 60
-MAX_SYNC_LINES = 80
+MAX_SYNC_LINES = 60
 MAX_WIDTH = 100
 PROJECT_SPECIFIC = re.compile(
     r"\b(subyard|yard|gh|github|container|agents\.md|claude\.md)\b", re.IGNORECASE
@@ -123,9 +123,9 @@ class SkillStructureTest(unittest.TestCase):
         self.assertNotIn("disable-model-invocation", fields)
         self.assertIn("on your own initiative", text)
         # Without its own .git, Git commands in private/ would act on the public repository.
-        guard = text.find("Check that `private/.git` exists")
+        guard = text.find("its own repository with a remote")
         self.assertNotEqual(guard, -1)
-        self.assertLess(guard, text.index("git -C private fetch"))
+        self.assertLess(guard, text.index("## What goes where"))
         lines = text.splitlines()
         self.assertLessEqual(len(lines), MAX_SYNC_LINES)
         self.assertEqual([line for line in body(lines) if len(line) > MAX_WIDTH], [])

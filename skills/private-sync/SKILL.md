@@ -5,47 +5,37 @@ description: "Use before changing files in private/, the project's private repos
 
 # Private sync
 
-`private/` is a separate Git repository inside the project, ignored by the project itself.
-
-Follow [What goes where](#what-goes-where) whenever you write to `private/`. Do not commit to its
-default branch on your own initiative: run the [sync](#sync) when the operator asks for it.
+`private/` is a separate Git repository inside the project, ignored by the project itself. Before
+using Git there, make sure it really is its own repository with a remote. If not, say so and stop:
+in a plain folder Git acts on the project's repository and could publish to it.
 
 ## What goes where
 
-**Rules go through a pull request, working material through the sync.**
+- **Rules** tell agents how to work: `AGENTS.md`, other instructions, the task format,
+  configuration, tools. They change through a pull request in the private repository, merged with
+  the operator's consent. When in doubt, it is a rule.
+- **Working material** comes from doing tasks: task files, state, drafts, reports, data and the
+  scripts behind them. Write it in place and leave it uncommitted. It is already agreed with the
+  operator, whoever left it.
 
-- **Rules** tell agents how to work: `AGENTS.md`, other instructions, the task format, scripts,
-  configuration. Commit a change to its own branch and open a pull request in the private
-  repository; merge it with the operator's consent.
-- **Working material** comes from doing tasks: task files, state, drafts, reports, collected data.
-  Agents write it in place and leave it uncommitted. It is already agreed with the operator,
-  whoever left it, so the sync commits all of it without asking.
+Do not commit to the default branch on your own initiative; the operator asks for the sync.
+Other sessions share the main checkout's `private/`: do not switch its branch, make rule branches
+in a separate worktree, and leave uncommitted changes of others as they are.
 
-A path that could be either is a rule. Leave uncommitted changes of others as they are.
-`private/AGENTS.md` links here and adds only what differs in the project, such as the paths of
-each kind.
+`private/AGENTS.md` links here and adds only what differs in the project.
 
 ## Sync
 
-Run every command from the project root.
+Commit all working material to the default branch, rebase on the remote and push. Watch for:
 
-1. Check that `private/.git` exists and `git -C private remote` prints a remote. If not, there is
-   nothing to sync: say which one is missing and stop. Without its own `.git`, `git -C private`
-   acts on the project's repository and could publish to it.
-2. Run `git -C private fetch`, then `git -C private status -sb --untracked-files=all`. If the
-   current branch is not the default one, or a merge or rebase is in progress, stop and report.
-3. Sort every uncommitted path, deletions included, into rules and working material. Leave out
-   and report a file that seems to hold a secret, and build output.
-4. Commit the working material by explicit paths: `git -C private add -- PATH...`, then
-   `git -C private commit -m SUBJECT -- PATH...`; never `add -A` or `commit -a`. The subject says
-   what changed in substance. Separate unrelated tasks into commits where that is easy.
-5. If the branch is behind, run `git -C private pull --rebase --no-autostash`; when uncommitted
-   paths block it, stop and report. On a conflict, abort the rebase and ask. Then run
-   `git -C private push`; local commits made earlier by others go along. If it is rejected, ask.
-6. Report what was pushed and what was left. For each uncommitted rule, say in one line what it
-   changes and offer a pull request.
+- **Rules** left uncommitted, or in commits not pushed yet: do not push them; offer a pull request.
+- **A rule already merged** that is still uncommitted here blocks the rebase. If it equals the
+  remote version, restore the file and go on.
+- **Secrets and build output:** leave them out and report them.
+- **Anything unexpected,** such as another branch, a conflict or a rejected push: stop and ask.
+  Never force-push, stash or discard to get the sync through.
 
-Never force-push, rewrite pushed history, or stash, move or discard a path to make the sync work.
+Finish with what was pushed and what was left.
 
-Removing a worktree deletes its `private/` without a warning, unpushed commits included. Move its
-changes to the main checkout's `private/` first.
+Removing a project worktree silently deletes its `private/`: first save its changes and unpushed
+commits.
