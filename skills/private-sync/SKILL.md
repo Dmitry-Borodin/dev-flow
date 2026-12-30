@@ -1,6 +1,6 @@
 ---
 name: private-sync
-description: "Manual only: run when the operator explicitly invokes it; never invoke on your own. Commit and push the working material in private/, the project's private repository."
+description: "Manual only, for the operator. Commit and push the working material in private/, the project's private repository."
 disable-model-invocation: true
 ---
 
@@ -8,9 +8,8 @@ disable-model-invocation: true
 
 `private/` is a separate Git repository inside the project, ignored by the project itself.
 
-Run the [steps](#steps) only when the operator invokes this skill: never after edits, at handoff
-or before removing a worktree. Agents follow [What goes where](#what-goes-where) whenever they
-write to `private/`.
+Agents follow [What goes where](#what-goes-where) whenever they write to `private/`. Only the
+operator starts the [steps](#steps).
 
 ## What goes where
 
@@ -18,7 +17,7 @@ write to `private/`.
 
 - **Rules** tell agents how to work: `AGENTS.md`, other instructions, the task format, scripts,
   configuration. A change is a branch and a pull request in the private repository, merged with
-  the operator's consent. This skill never commits it.
+  the operator's consent.
 - **Working material** comes from doing tasks: task files, state, drafts, reports, collected data.
   Agents write it in place and leave it uncommitted. It is already agreed with the operator,
   whoever left it, so this skill commits all of it without asking.
@@ -32,9 +31,8 @@ each kind.
 Run every command from the project root.
 
 1. Check that `private/.git` exists and `git -C private remote` prints a remote. If not, there is
-   nothing to sync: say which one is missing, change nothing and stop. Without its own `.git`,
-   `git -C private` acts on the project's repository and could publish to it. Never create the
-   private repository or its remote yourself.
+   nothing to sync: say which one is missing and stop. Without its own `.git`, `git -C private`
+   acts on the project's repository and could publish to it.
 2. Run `git -C private fetch`, then `git -C private status -sb --untracked-files=all`. If the
    current branch is not the default one, or a merge or rebase is in progress, stop and report.
 3. Sort every uncommitted path, deletions included, into rules and working material. Leave out
