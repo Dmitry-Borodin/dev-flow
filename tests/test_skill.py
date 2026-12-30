@@ -123,8 +123,9 @@ class SkillStructureTest(unittest.TestCase):
         self.assertNotIn("disable-model-invocation", fields)
         self.assertIn("on your own initiative", text)
         # Without its own .git, Git commands in private/ would act on the public repository.
-        guard = text.find("Check that `private/.git` exists")
+        guard = text.find("git -C private rev-parse --show-toplevel")
         self.assertNotEqual(guard, -1)
+        self.assertLess(guard, text.index("## What goes where"))
         self.assertLess(guard, text.index("git -C private fetch"))
         lines = text.splitlines()
         self.assertLessEqual(len(lines), MAX_SYNC_LINES)
