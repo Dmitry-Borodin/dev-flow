@@ -84,6 +84,76 @@ class PRStatsTest(unittest.TestCase):
         for path, expected in cases.items():
             self.assertEqual(tool.area(rules, path), expected, path)
 
+    def built_in_area(self, path, others=()):
+        name = tool.area(tool.DEFAULT_RULES, path)
+        return "translations" if name == "code" and tool.translation_test({path, *others})(path) else name
+
+    def test_translations_by_path_alone(self):
+        cases = {"translations": """
+            app/src/main/res/values/strings.xml app/src/main/res/values-pt-rBR/strings_settings.xml
+            app/src/main/res/values-de/plurals.xml shared/src/commonMain/composeResources/values-b+sr+Latn/strings.xml
+            App/de.lproj/Localizable.strings App/en.lproj/Localizable.stringsdict App/Localizable.xcstrings
+            lib/l10n/app_en.arb lib/l10n/app_en_US.arb lib/l10n/intl_pt_BR.arb locale/de/LC_MESSAGES/django.po po/app.pot
+            src/locale/messages.de.xlf src/main/resources/messages.properties messages_zh_CN.properties
+            browser/locales/en-US/browser/menu.ftl i18n/en.toml config/locales/en.yml
+            config/locales/devise.pt-BR.yml public/locales/de/common.json src/i18n/messages-en.json
+            src/i18n/zh-Hans.json _locales/es_419/messages.json assets/game/lang/en_us.json lang/de/auth.php
+            Strings/en-US/Resources.resw fastlane/metadata/android/de-DE/full_description.txt
+            fastlane/metadata/android/en-US/changelogs/12.txt fastlane/metadata/ja/keywords.txt
+            app/src/main/play/listings/en-US/title.txt
+            """, "code": """
+            app/src/main/res/values-de/dimens.xml app/src/main/res/values/colors.xml app/src/main/res/values/styles.xml
+            app/src/main/res/values-night/themes.xml app/src/main/res/values/arrays.xml App/Base.lproj/Main.storyboard
+            src/i18n/index.ts src/i18n/config.js src/i18n/config.json packages/i18n/package.json i18n/de.js
+            lang/index.php lib/l10n/app_localizations_de.dart src/generated/strings_de.g.dart
+            src/is.json rules/in.yml no.json to.json api/id.json src/page-texts/de.json src/de/shop/config.json
+            src/main/resources/app_de.properties templates/mail.ftl Form.resx fastlane/Fastfile
+            fastlane/metadata/copyright.txt AppTests/Fixtures/de.lproj/a.strings
+            """, "tests": """
+            tests/fixtures/locales/de.json app/src/test/res/values-de/strings.xml src/i18n/de.test.json
+            """, "documentation": "README.de.md docs/de/index.html docs/locale/de/index.po i18n/de/guide.md"}
+        for expected, paths in cases.items():
+            for path in paths.split():
+                self.assertEqual(self.built_in_area(path), expected, path)
+
+    def test_translations_by_the_same_file_in_another_language(self):
+        for expected, *paths in (
+                ("translations", "src/page-texts/de.json", "src/page-texts/it.json"),
+                ("translations", "messages/en/home.json", "messages/pt-BR/home.json"),
+                ("translations", "store/de/title.txt", "store/en-US/title.txt"),
+                ("translations", "res/values/arrays.xml", "res/values-de/arrays.xml"),
+                ("translations", "src/app.properties", "src/app_it.properties"),
+                ("translations", "Texts/Form.resx", "Texts/Form.pt-BR.resx"),
+                ("code", "sites/fr.json", "sites/de.json", "sites/gf.json"),  # Countries.
+                ("code", "rules/in.json", "rules/to.json", "rules/is.json", "rules/no.json"),  # Words.
+                ("code", "src/de/shop/config.json", "src/en/other/config.json"),  # Packages.
+                ("code", "words/de.txt", "words/en.txt"),
+                ("code", "AppTests/data/de/a.json", "AppTests/data/en/a.json"),
+                ("code", "src/de.ts", "src/en.ts")):
+            for path in paths:
+                self.assertEqual(self.built_in_area(path, paths), expected, path)
+
+    def test_translations_are_counted_apart_from_code(self):
+        self.git("switch", "-q", "master")
+        self.commit({"texts/en.json": "{}\n", "translations/old_de.ts": "<!DOCTYPE TS>\n<TS version=\"2.1\">\n</TS>\n"})
+        self.git("switch", "-q", "-C", "feature")
+        self.git("rm", "-q", "translations/old_de.ts")
+        self.commit({"texts/de.json": "{\n}\n", "translations/app_de.ts": "<?xml version='1.0'?><!DOCTYPE TS><TS>\n</TS>\n",
+                     "src/locales/de/index.ts": "export default {}\n"})
+        arguments = ["--base", "master", "--review-cycles", "0", "--purpose", "code=Load texts"]
+        self.assertEqual(self.invoke(*arguments)[2], ["missing --purpose for changed area 'translations'"])
+        code, stdout, refusals = self.invoke(*arguments, "--purpose", "translations=Add German")
+        self.assertEqual((code, refusals), (0, []))
+        self.assertIn("| --- | ---: | ---: | --- |\n| translations | 4 | 3 | Add German |\n"
+                      "| code | 1 | 0 | Load texts |\n| total | 5 | 3 | |\n", stdout)
+
+    def test_project_rules_know_no_translations(self):
+        self.commit({"src/locales/de.json": "{}\n"})
+        code, stdout, refusals = self.invoke("--base", "master", "--areas", str(self.rules), "--review-cycles", "0",
+                                             "--purpose", "product=Add German")
+        self.assertEqual((code, refusals), (0, []))
+        self.assertIn("| product | 1 | 0 | Add German |\n| total |", stdout)
+
     def test_block_counts_areas_renames_binary_and_binds_head(self):
         self.git("mv", "src/a.go", "src/b.go")
         head = self.commit({"docs/a.md": "doc\n", "tests/blob.bin": b"\0\1", "tests/a.sh": "x\ny\n"})
