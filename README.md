@@ -17,9 +17,9 @@ projects that keep task files and agent rules in a private repository at `privat
 `/fork-tab [task]` in Claude Code, or `$fork-tab [task]` in Codex, opens a copy of the conversation
 in a new tab of Orca or Herdr, or in a new tmux window, and starts it with the task. The current
 session goes on and keeps the focus. Anywhere else, Orca chats included, it prints the command for
-the copy. Both sessions work in the same directory. A Claude Code copy keeps the model and the
-effort, but plan and bypass modes fall back to the settings. A Codex copy keeps the sandbox and the
-approvals, full access included, but starts with the configured model and effort.
+the copy. Both sessions work in the same directory. A Claude Code copy keeps the model, the effort
+and plan mode; every other permission mode falls back to the settings. A Codex copy keeps the
+sandbox and the approvals, full access included, but starts with the configured model and effort.
 
 ## Install
 

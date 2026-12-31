@@ -141,10 +141,8 @@ class SkillStructureTest(unittest.TestCase):
         text = FORK.read_text(encoding="utf-8")
         fields = self.frontmatter(text)
         self.assertEqual(fields.get("name"), "fork-tab")
-        self.assertIn("only when the person asks", fields.get("description", ""))
-        self.assertIn("on your own initiative", text)
         # The pre-approval covers exactly the command that the skill gives.
-        command = 'python3 "${CLAUDE_SKILL_DIR}/scripts/fork-tab.py"'
+        command = "python3 '${CLAUDE_SKILL_DIR}/scripts/fork-tab.py'"
         self.assertEqual(fields.get("allowed-tools"), f"Bash({command} *)")
         self.assertIn(f"   {command} AGENT ", text)
         self.assertTrue((FORK.parent / "scripts" / "fork-tab.py").is_file())

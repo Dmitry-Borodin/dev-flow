@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Open a copy of the current conversation in a new tab.
 
-Usage: fork-tab.py claude|codex DIRECTORY < TASK
-An empty DIRECTORY means the current one; an empty TASK, no first prompt.
+Usage: fork-tab.py claude [plan] | codex, with the session's directory in the first line of the
+input and the copy's first prompt, if any, after it. "plan" starts the copy in plan mode.
 """
 import json
 import os
@@ -64,12 +64,18 @@ def shell_line(command):
     return " ".join(map(quote, command))
 
 
-def copy_command(agent, session, directory, task):
+def line_in(directory, command):
+    return f"cd {shell_line([directory])} && {shell_line(command)}"
+
+
+def copy_command(agent, session, directory, task, plan):
     if agent == "claude":
         command = ["claude", "--resume", session, "--fork-session"]
         # Resuming restores the model but not the effort.
         if os.environ.get("CLAUDE_EFFORT"):
             command += ["--effort", os.environ["CLAUDE_EFFORT"]]
+        if plan:
+            command += ["--permission-mode", "plan"]
     else:
         # On the shared server, commands of the copy would see the variables of another pane.
         command = ["codex", "fork", "--no-daemon", "-C", directory, session]
@@ -116,9 +122,9 @@ def open_tmux(agent, command, directory):
     if own not in windows:
         raise Failure(f"tmux has no pane {own}")
     # tmux expands # in the directory and takes a semicolon that ends an argument for its own.
-    run("tmux", "new-window", "-d", "-a", "-t", windows[own],
-        "-n", "fork", "-c", directory.replace("#", "##"),
-        *(re.sub(";$", r"\;", part) for part in program(command)))
+    window = ["new-window", "-d", "-a", "-t", windows[own], "-n", "fork",
+              "-c", directory.replace("#", "##"), *program(command)]
+    run("tmux", *(re.sub(";$", r"\;", part) for part in window))
     return "tmux window"
 
 
@@ -130,9 +136,15 @@ def open_orca(agent, command, directory, title):
                         "--json")["result"]["terminal"]
     if agent == "codex" and not inside(directory, terminal["worktreePath"]):
         raise Failure(UNKNOWN_TERMINAL)
+    line = shell_line(command)
+    # The tab starts in the root of the worktree. Codex has -C; for Claude Code only this helps, but
+    # some versions of Orca add their plugin only to a line that starts with "claude".
+    if agent == "claude" and os.path.realpath(directory) != os.path.realpath(
+            terminal["worktreePath"]):
+        line = line_in(directory, command)
     # The surface "background" and its warning are normal: the tab is there all the same.
     answer = run_json(orca, "terminal", "create", "--worktree", "id:" + terminal["worktreeId"],
-                      "--title", title, "--command", shell_line(command), "--json")
+                      "--title", title, "--command", line, "--json")
     if not (answer["ok"] and answer["result"]["terminal"]["handle"]):
         raise Failure(UNKNOWN_ANSWER)
     return "Orca tab"
@@ -172,29 +184,33 @@ def open_tab(agent, command, directory, title):
         return open_tmux(agent, command, directory)
     if terminal in ("Orca", "") and os.environ.get("ORCA_TERMINAL_HANDLE"):
         return open_orca(agent, command, directory, title)
-    if terminal != "Orca" and os.environ.get("HC_TERMINAL_ID"):
+    if terminal == "ghostty" and os.environ.get("HC_TERMINAL_ID"):  # Herdr's own value
         return open_herdr(agent, command, directory)
     raise Failure("this is not a terminal of Orca, Herdr or tmux")
 
 
 def main():
-    if len(sys.argv) != 3 or sys.argv[1] not in SESSION_VARIABLES:
+    if sys.argv[1:] not in (["claude"], ["claude", "plan"], ["codex"]):
         raise SystemExit(__doc__)
-    agent, directory = sys.argv[1], os.path.abspath(sys.argv[2])
-    task = sys.stdin.read().strip("\n")
+    agent, plan = sys.argv[1], "plan" in sys.argv
+    directory, _, task = sys.stdin.read().partition("\n")
+    task = task.strip("\n")
+    if not os.path.isdir(directory):
+        print(f"No tab opened: the first line of the input is not a directory: {directory}")
+        return 1
+    directory = os.path.abspath(directory)
     variable = SESSION_VARIABLES[agent]
     session = os.environ.get(variable, "")
     if not SESSION_ID.fullmatch(session):
         print(f"No tab opened: {variable} holds no session id, so there is nothing to copy.")
         return 1
-    command = copy_command(agent, session, directory, task)
+    command = copy_command(agent, session, directory, task, plan)
     title = " ".join(["Fork:", *task.split()])[:40] if task else "Fork"
     try:
         place = open_tab(agent, command, directory, title)
     except (Failure, LookupError, TypeError, ValueError) as error:
         reason = error if isinstance(error, Failure) else UNKNOWN_ANSWER
-        print(f"No tab opened: {reason}.\nTo open the copy by hand:\n"
-              f"cd {shell_line([directory])} && {shell_line(command)}")
+        print(f"No tab opened: {reason}.\nTo open the copy by hand:\n{line_in(directory, command)}")
         return 1
     print(f"Opened a copy of this conversation in a new {place}. "
           f"Both sessions work in {directory}.")

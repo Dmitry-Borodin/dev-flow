@@ -19,6 +19,7 @@ from pathlib import Path
 home, name = Path({home!r}), Path(sys.argv[0]).name
 with open(home / "calls", "a") as calls:
     calls.write(json.dumps([name, *sys.argv[1:]]) + "\\n")
+(home / "cwd").write_text(str(Path.cwd()))
 line = " ".join([name, *sys.argv[1:]])
 for start, (status, text) in json.loads((home / "answers.json").read_text()).items():
     if line.startswith(start):
@@ -38,7 +39,7 @@ class ForkTabTest(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory(prefix="fork-tab-test-", dir="/tmp")
         self.addCleanup(temporary.cleanup)
         self.home = Path(temporary.name).resolve()
-        self.directory = self.home / "my #1 project"
+        self.directory = self.home / "my #1 $(touch pwned) `id` \"it's\" project;"
         self.directory.mkdir()
         self.bin = self.home / "bin"
         self.bin.mkdir()
@@ -68,18 +69,27 @@ class ForkTabTest(unittest.TestCase):
         labels = {"herdr.space": space, "herdr.tab": "tab1"} if space else {}
         return [0, json.dumps({"cwd": "/", "foreground": {"cwd": directory}, "labels": labels})]
 
-    def fork(self, environment, agent="claude", task="", session=SESSION):
+    def fork(self, environment, agent="claude", task="", session=SESSION, mode=()):
         """Runs the script; returns its status, its output and the calls of the stand-ins."""
+        directory = self.directory if agent == "claude" else "."
         (self.home / "answers.json").write_text(json.dumps(self.answers))
         (self.home / "calls").write_text("")
         variable = {"claude": "CLAUDE_CODE_SESSION_ID", "codex": "CODEX_THREAD_ID"}[agent]
         result = subprocess.run(
-            [sys.executable, SCRIPT, agent, str(self.directory)], input=task, text=True,
+            [sys.executable, SCRIPT, agent, *mode], input=f"{directory}\n{task}\n",
+            text=True, cwd=self.directory,
             env={"PATH": f"{self.bin}:/usr/bin:/bin", variable: session, **environment},
             capture_output=True, timeout=60, check=False)
         self.assertEqual(result.stderr, "")
         calls = [json.loads(line) for line in (self.home / "calls").read_text().splitlines()]
         return result.returncode, result.stdout, calls
+
+    def execute(self, shell, line):
+        """Runs a printed or typed line in a shell; returns the call of the stand-in."""
+        (self.home / "calls").write_text("")
+        subprocess.run([shell, "-c", line], check=False, timeout=60, cwd="/", env={
+            "PATH": f"{self.bin}:/usr/bin:/bin", "HOME": str(self.home)})
+        return json.loads((self.home / "calls").read_text())
 
     def assert_refused(self, result, reason, agent="claude"):
         """One reason, the ready command and no tab opened by other means."""
@@ -88,8 +98,7 @@ class ForkTabTest(unittest.TestCase):
         first, _, command = output.splitlines()[:3]
         self.assertTrue(first.startswith("No tab opened: "), output)
         self.assertIn(reason, first)
-        self.assertEqual(shlex.split(command)[:3], ["cd", str(self.directory), "&&"])
-        self.assertIn(SESSION, command)
+        self.assertIn(SESSION, self.execute("sh", command))
         self.assertEqual([call for call in calls if {"split", "split-window"} & set(call)], [])
         return calls
 
@@ -109,16 +118,31 @@ class ForkTabTest(unittest.TestCase):
         self.assertEqual(len(calls), 2)
 
     def test_command_line_in_every_shell(self):
-        """The typed line and the ready command give the program the same arguments in any shell."""
+        """The line for Orca and the ready command start the copy with its arguments in its
+        directory, in any shell."""
+        self.answers["orca terminal show"] = orca_terminal(str(self.home))
         _, _, calls = self.fork(self.orca, task=TASK)
-        line = calls[1][calls[1].index("--command") + 1]
+        lines = {"Orca": calls[1][calls[1].index("--command") + 1]}
+        for agent in ("claude", "codex"):
+            _, output, _ = self.fork({}, agent=agent, task=TASK)
+            lines[agent] = output.split("by hand:\n", 1)[1]
         for shell in filter(shutil.which, ("sh", "bash", "zsh", "fish")):
-            with self.subTest(shell=shell):
-                (self.home / "calls").write_text("")
-                subprocess.run([shell, "-c", line], check=False, timeout=60, env={
-                    "PATH": f"{self.bin}:/usr/bin:/bin", "HOME": str(self.home)})
-                call = json.loads((self.home / "calls").read_text())
-                self.assertEqual(call[-2:], ["--", TASK])
+            for name, line in lines.items():
+                with self.subTest(shell=shell, line=name):
+                    call = self.execute(shell, line)
+                    self.assertEqual(call[0], "codex" if name == "codex" else "claude")
+                    self.assertIn(SESSION, call)
+                    self.assertEqual(call[-2:], ["--", TASK])
+                    self.assertEqual((self.home / "cwd").read_text(), str(self.directory))
+        self.assertEqual(list(self.home.rglob("pwned")), [])
+
+    def test_plan_mode(self):
+        for mode, expected in ((), []), (("plan",), ["--permission-mode", "plan"]):
+            with self.subTest(mode=mode):
+                _, _, calls = self.fork(self.orca, task="go", mode=mode)
+                line = calls[1][calls[1].index("--command") + 1]
+                self.assertEqual(shlex.split(line), [
+                    "claude", "--resume", SESSION, "--fork-session", *expected, "--", "go"])
 
     def test_codex(self):
         _, _, calls = self.fork(self.orca, agent="codex", task="go")
@@ -149,7 +173,7 @@ class ForkTabTest(unittest.TestCase):
         self.assertEqual(window[:9], [
             "tmux", "new-window", "-d", "-a", "-t", "@1", "-n", "fork", "-c"])
         # tmux itself undoes both: ## in a directory and the escaped semicolon at the end.
-        self.assertEqual(window[9], str(self.directory).replace("#", "##"))
+        self.assertEqual(window[9], str(self.directory).replace("#", "##")[:-1] + "\\;")
         self.assertEqual(window[-1], TASK[:-1] + "\\;")
 
     def test_order(self):
@@ -166,6 +190,9 @@ class ForkTabTest(unittest.TestCase):
                 status, output, _ = self.fork(environment)
                 self.assertEqual(status, 0, output)
                 self.assertIn(place, output)
+        # A terminal that was started from Herdr has the variables of Herdr's.
+        self.assertEqual(self.assert_refused(
+            self.fork({**self.herdr, "TERM_PROGRAM": "vscode"}), "not a terminal of"), [])
         for variable in ("ORCA_STRUCTURED_SESSION", "ORCA_AGENT_SESSION_ID"):
             with self.subTest(variable):
                 self.assertEqual(self.assert_refused(
@@ -213,7 +240,15 @@ class ForkTabTest(unittest.TestCase):
         self.assert_refused(self.fork(self.orca), "cannot run orca")
         self.assert_refused(self.fork(self.herdr), "cannot run hc")
         (self.bin / "claude").unlink()
-        self.assert_refused(self.fork(self.tmux), "claude is not on PATH")
+        self.assertIn("claude is not on PATH", self.fork(self.tmux)[1])
+
+    def test_directory(self):
+        result = subprocess.run(
+            [sys.executable, SCRIPT, "claude"], input="${CLAUDE_PROJECT_DIR}\ngo", text=True,
+            env={"CLAUDE_CODE_SESSION_ID": SESSION, **self.orca}, capture_output=True, timeout=60,
+            check=False)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("not a directory: ${CLAUDE_PROJECT_DIR}", result.stdout)
 
     def test_session_id(self):
         """Another agent's id does not stand in for a missing or malformed one."""
