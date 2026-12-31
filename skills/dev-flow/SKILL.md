@@ -1,6 +1,6 @@
 ---
 name: dev-flow
-description: Use for any software development task (feature, fix, refactor, tests, docs, review, pull request).
+description: Use before starting any software development task, small fixes included (feature, fix, refactor, tests, docs, review, pull request).
 license: MIT
 ---
 
