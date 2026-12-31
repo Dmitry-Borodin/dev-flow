@@ -9,10 +9,12 @@ MODELS = SKILL_DIR / "models.md"
 MEDIA = SKILL_DIR / "pr-media.md"
 AGENTS = SKILL_DIR.parent.parent / "agents"
 SYNC = SKILL_DIR.parent / "private-sync" / "SKILL.md"
+FORK = SKILL_DIR.parent / "fork-tab" / "SKILL.md"
 MAX_SKILL_LINES = 500
 MAX_ROLE_LINES = 200
 MAX_MODELS_LINES = 60
 MAX_SYNC_LINES = 80
+MAX_FORK_LINES = 40
 MAX_WIDTH = 100
 PROJECT_SPECIFIC = re.compile(
     r"\b(subyard|yard|gh|github|container|agents\.md|claude\.md)\b", re.IGNORECASE
@@ -134,6 +136,21 @@ class SkillStructureTest(unittest.TestCase):
         self.assertLessEqual(names, {"agents.md"})
         self.assertEqual(MODEL_NAMES.findall(text), [])
         self.assertNotIn("dev-flow", text)
+
+    def test_fork_tab(self):
+        text = FORK.read_text(encoding="utf-8")
+        fields = self.frontmatter(text)
+        self.assertEqual(fields.get("name"), "fork-tab")
+        # The pre-approval covers exactly the command that the skill gives.
+        command = "python3 '${CLAUDE_SKILL_DIR}/scripts/fork-tab.py'"
+        self.assertEqual(fields.get("allowed-tools"), f"Bash({command} *)")
+        self.assertIn(f"   {command} AGENT ", text)
+        self.assertTrue((FORK.parent / "scripts" / "fork-tab.py").is_file())
+        lines = text.splitlines()
+        self.assertLessEqual(len(lines), MAX_FORK_LINES)
+        self.assertEqual([line for line in body(lines) if len(line) > MAX_WIDTH], [])
+        self.assertNotIn("dev-flow", text)
+        self.assertNotIn("private-sync", text)
 
 
 if __name__ == "__main__":

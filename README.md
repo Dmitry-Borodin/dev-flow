@@ -9,8 +9,17 @@ Some native subagent tools take a worker's compact limit in its role definition;
 set one per worker, and the worker inherits the parent session's.
 
 The repository also holds [private-sync](skills/private-sync/SKILL.md), a separate skill for
-projects that keep task files and agent rules in a private repository at `private/`. Neither skill
-needs the other.
+projects that keep task files and agent rules in a private repository at `private/`, and
+[fork-tab](skills/fork-tab/SKILL.md). No skill needs another.
+
+### fork-tab
+
+`/fork-tab [task]` in Claude Code, or `$fork-tab [task]` in Codex, opens a copy of the conversation
+in a new tab of Orca or Herdr, or in a new tmux window, and starts it with the task. The current
+session goes on and keeps the focus. Anywhere else, Orca chats included, it prints the command for
+the copy. Both sessions work in the same directory. A Claude Code copy keeps the model, the effort
+and plan mode; every other permission mode falls back to the settings. A Codex copy keeps the
+sandbox and the approvals, full access included, but starts with the configured model and effort.
 
 ## Install
 
@@ -23,6 +32,9 @@ ln -s "$PWD/skills/dev-flow" ~/.agents/skills/dev-flow   # Codex
 
 ln -s "$PWD/skills/private-sync" ~/.claude/skills/private-sync
 ln -s "$PWD/skills/private-sync" ~/.agents/skills/private-sync
+
+ln -s "$PWD/skills/fork-tab" ~/.claude/skills/fork-tab
+ln -s "$PWD/skills/fork-tab" ~/.agents/skills/fork-tab
 ```
 
 To turn a skill off, remove its links.
