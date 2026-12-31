@@ -31,6 +31,8 @@ TRANSLATION_FOLDERS = {
     "lang": (*TEXT_TYPES, "ts", "php"),  # Laravel keeps its texts in PHP arrays.
     **dict.fromkeys(("fastlane/metadata", "metadata/android", "play/listings", "play/release-notes"), ("txt",)),
 }
+# Data about the texts, for example their languages, may be in one of these folders, or in the one below.
+COMPANION_FOLDERS = (*TRANSLATION_FOLDERS, "languages")
 # ISO 639-1, then the three-letter codes that projects use.
 LANGUAGES = frozenset("""
     aa ab ae af ak am an ar as av ay az ba be bg bh bi bm bn bo br bs ca ce ch co cr cs cu cv cy da de dv dz ee
@@ -73,6 +75,20 @@ def in_translation_folder(path):
     return False
 
 
+def companion_slot(path):
+    """(path without folder and language, whether it has a language) for a file directly in a folder of texts.
+
+    languages/a.json and translations/en/a.json have the same slot: the first belongs to the second.
+    """
+    *folders, name = path.split("/")
+    tagged = bool(folders) and language(folders[-1]) is not None
+    known = folders[:-1] if tagged else folders
+    if known and name.rpartition(".")[2] in TEXT_TYPES:
+        if known[-1].lower() in (TRANSLATION_FOLDERS if tagged else COMPANION_FOLDERS):
+            return (*known[:-1], name), tagged
+    return None, False
+
+
 def language_slots(path):
     """(path with the language cut out, language tag) pairs; the tag of a source text may be ""."""
     *folders, name = path.split("/")
@@ -105,12 +121,14 @@ def translation_test(paths):
     or "de/a.json" alone may be a country, a word or a package. It is a translation if the same file
     exists in another language, a widespread one is among them, and no two-letter name in that place
     is something else: fr.json beside gf.json is a list of countries. A source text without a language
-    in its name, such as app.properties, stands for a widespread language.
+    in its name, such as app.properties, stands for a widespread language. A file without a language in
+    a folder of texts counts with them if a file of its name is translated: see companion_slot().
     """
     tags = collections.defaultdict(set)
     for path in paths:
         for slot, tag in language_slots(path):
             tags[slot].add(tag)
+    translated = {slot for slot, tagged in map(companion_slot, paths) if tagged}
 
     def is_set(found):
         codes = {language(tag) if tag else "en" for tag in found}
@@ -120,6 +138,7 @@ def translation_test(paths):
         return not is_fixture(path) and (
             any(fnmatch.fnmatchcase(f"/{path}", pattern) for pattern in TRANSLATION_FILES)
             or in_translation_folder(path)
+            or companion_slot(path)[0] in translated
             or any(is_set(tags[slot]) for slot, _ in language_slots(path)))
 
     return is_translation

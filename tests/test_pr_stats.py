@@ -133,6 +133,17 @@ class PRStatsTest(unittest.TestCase):
             for path in paths:
                 self.assertEqual(self.built_in_area(path, paths), expected, path)
 
+    def test_files_that_belong_to_translations(self):
+        for expected, path, other in (
+                ("translations", "languages/club.json", "translations/en/club.json"),
+                ("translations", "app/locales/home.json", "app/locales/de/home.json"),
+                ("code", "languages/club.json", "translations/en/other.json"),
+                ("code", "languages/club.json", "app/translations/en/club.json"),  # Another part of the project.
+                ("code", "languages/config.json", "languages/ts/config.json"),  # Programming languages.
+                ("code", "src/club.json", "translations/en/club.json"),
+                ("code", "src/i18n/index.ts", "src/i18n/de/index.ts")):
+            self.assertEqual(self.built_in_area(path, [other]), expected, path)
+
     def test_translations_are_counted_apart_from_code(self):
         self.git("switch", "-q", "master")
         self.commit({"texts/en.json": "{}\n", "translations/old_de.ts": "<!DOCTYPE TS>\n<TS version=\"2.1\">\n</TS>\n"})
