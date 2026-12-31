@@ -208,6 +208,10 @@ override them.
   push, hold auto-merge until the owed checks are green again.
 - Until the merge, merge consent covers its head and small fixes pushed after it; rework or a
   rebase with conflicts needs a new one.
+- Where the platform itself waits for a person (owner review of protected files, approval of a
+  release run), give the operator the direct link once, with what it changes or releases. Never
+  look for a way around; after a refusal, ask before trying again. A push resets such an
+  approval, so finish the fixes first.
 
 ### Statistics
 
